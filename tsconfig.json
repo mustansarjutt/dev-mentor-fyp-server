@@ -29,7 +29,9 @@
       "@app/redis": ["libs/redis/src"],
       "@app/redis/*": ["libs/redis/src/*"],
       "@app/cloudinary": ["libs/cloudinary/src"],
-      "@app/cloudinary/*": ["libs/cloudinary/src/*"]
+      "@app/cloudinary/*": ["libs/cloudinary/src/*"],
+      "@app/mailer": ["libs/mailer/src"],
+      "@app/mailer/*": ["libs/mailer/src/*"]
     }
   }
 }

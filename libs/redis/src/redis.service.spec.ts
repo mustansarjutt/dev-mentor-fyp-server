@@ -5,6 +5,7 @@ import { RedisService } from './redis.service';
 const mockClient = {
   on: jest.fn(),
   set: jest.fn(),
+  del: jest.fn(),
 };
 
 jest.mock('ioredis', () => ({
@@ -42,5 +43,20 @@ describe('RedisService', () => {
 
     expect(mockClient.set).toHaveBeenCalledTimes(1);
     expect(mockClient.set).toHaveBeenCalledWith('key', 'value');
+  });
+
+  it('sets a key only if it does not exist', async () => {
+    mockClient.set.mockResolvedValueOnce('OK').mockResolvedValueOnce(null);
+
+    await expect(service.setIfNotExists('lock', '1', 60)).resolves.toBe(true);
+    await expect(service.setIfNotExists('lock', '1', 60)).resolves.toBe(false);
+    expect(mockClient.set).toHaveBeenCalledWith('lock', '1', 'EX', 60, 'NX');
+  });
+
+  it('deletes several keys in one command', async () => {
+    await service.del('a', 'b', 'c');
+
+    expect(mockClient.del).toHaveBeenCalledTimes(1);
+    expect(mockClient.del).toHaveBeenCalledWith('a', 'b', 'c');
   });
 });

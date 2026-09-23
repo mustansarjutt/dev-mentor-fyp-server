@@ -1,6 +1,8 @@
 import { cloudinaryConfig } from '@app/cloudinary';
+import { mailerConfig } from '@app/mailer';
 import { databaseConfig } from '@app/prisma';
 import { redisConfig } from '@app/redis';
+import { authConfig } from '../auth/auth.config';
 import { appConfig } from './app.config';
 
 describe('config namespaces', () => {
@@ -41,6 +43,24 @@ describe('config namespaces', () => {
     it('rejects an invalid NODE_ENV', () => {
       process.env = { NODE_ENV: 'staging' };
       expect(() => appConfig()).toThrow(/NODE_ENV/);
+    });
+  });
+
+  describe('auth', () => {
+    it('requires a long enough JWT_SECRET', () => {
+      expect(() => authConfig()).toThrow(/JWT_SECRET/);
+
+      process.env = { JWT_SECRET: 'too-short' };
+      expect(() => authConfig()).toThrow(/at least 32 characters/);
+    });
+
+    it('defaults the token lifetime to one day', () => {
+      process.env = { JWT_SECRET: 'x'.repeat(32) };
+
+      expect(authConfig()).toEqual({
+        jwtSecret: 'x'.repeat(32),
+        jwtExpiresInSeconds: 86_400,
+      });
     });
   });
 
@@ -95,6 +115,42 @@ describe('config namespaces', () => {
         apiKey: 'key',
         apiSecret: 'secret',
         folder: 'dev-mentor',
+      });
+    });
+  });
+
+  describe('mailer', () => {
+    it('requires host and sender', () => {
+      expect(() => mailerConfig()).toThrow(/MAIL_HOST[\s\S]*MAIL_FROM/);
+    });
+
+    it('maps defaults and skips auth without credentials', () => {
+      process.env = { MAIL_HOST: 'localhost', MAIL_FROM: 'no-reply@test.com' };
+
+      expect(mailerConfig()).toEqual({
+        host: 'localhost',
+        port: 587,
+        secure: false,
+        auth: undefined,
+        from: 'no-reply@test.com',
+        appName: 'Dev Mentor',
+        appUrl: undefined,
+      });
+    });
+
+    it('uses implicit TLS on port 465 and passes credentials', () => {
+      process.env = {
+        MAIL_HOST: 'smtp.gmail.com',
+        MAIL_PORT: '465',
+        MAIL_USER: 'user',
+        MAIL_PASSWORD: 'pass',
+        MAIL_FROM: 'no-reply@test.com',
+      };
+
+      expect(mailerConfig()).toMatchObject({
+        port: 465,
+        secure: true,
+        auth: { user: 'user', pass: 'pass' },
       });
     });
   });

@@ -55,12 +55,21 @@ export class RedisService implements OnModuleInit, OnModuleDestroy {
     await this.client.set(key, value);
   }
 
+  async setIfNotExists(
+    key: string,
+    value: string,
+    ttlInSeconds: number,
+  ): Promise<boolean> {
+    const result = await this.client.set(key, value, 'EX', ttlInSeconds, 'NX');
+    return result === 'OK';
+  }
+
   async get(key: string): Promise<string | null> {
     return this.client.get(key);
   }
 
-  async del(key: string): Promise<number> {
-    return this.client.del(key);
+  async del(...keys: string[]): Promise<number> {
+    return this.client.del(...keys);
   }
 
   async exists(key: string): Promise<boolean> {
