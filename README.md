@@ -1,98 +1,95 @@
-<p align="center">
-  <a href="http://nestjs.com/" target="blank"><img src="https://nestjs.com/img/logo-small.svg" width="120" alt="Nest Logo" /></a>
-</p>
+# Dev Mentor Server
 
-[circleci-image]: https://img.shields.io/circleci/build/github/nestjs/nest/master?token=abc123def456
-[circleci-url]: https://circleci.com/gh/nestjs/nest
+Backend for the Dev Mentorship platform (FYP), built as a [NestJS monorepo](https://docs.nestjs.com/cli/monorepo).
 
-  <p align="center">A progressive <a href="http://nodejs.org" target="_blank">Node.js</a> framework for building efficient and scalable server-side applications.</p>
-    <p align="center">
-<a href="https://www.npmjs.com/~nestjscore" target="_blank"><img src="https://img.shields.io/npm/v/@nestjs/core.svg" alt="NPM Version" /></a>
-<a href="https://www.npmjs.com/~nestjscore" target="_blank"><img src="https://img.shields.io/npm/l/@nestjs/core.svg" alt="Package License" /></a>
-<a href="https://www.npmjs.com/~nestjscore" target="_blank"><img src="https://img.shields.io/npm/dm/@nestjs/common.svg" alt="NPM Downloads" /></a>
-<a href="https://circleci.com/gh/nestjs/nest" target="_blank"><img src="https://img.shields.io/circleci/build/github/nestjs/nest/master" alt="CircleCI" /></a>
-<a href="https://discord.gg/G7Qnnhy" target="_blank"><img src="https://img.shields.io/badge/discord-online-brightgreen.svg" alt="Discord"/></a>
-<a href="https://opencollective.com/nest#backer" target="_blank"><img src="https://opencollective.com/nest/backers/badge.svg" alt="Backers on Open Collective" /></a>
-<a href="https://opencollective.com/nest#sponsor" target="_blank"><img src="https://opencollective.com/nest/sponsors/badge.svg" alt="Sponsors on Open Collective" /></a>
-  <a href="https://paypal.me/kamilmysliwiec" target="_blank"><img src="https://img.shields.io/badge/Donate-PayPal-ff3f59.svg" alt="Donate us"/></a>
-    <a href="https://opencollective.com/nest#sponsor"  target="_blank"><img src="https://img.shields.io/badge/Support%20us-Open%20Collective-41B883.svg" alt="Support us"></a>
-  <a href="https://twitter.com/nestframework" target="_blank"><img src="https://img.shields.io/twitter/follow/nestframework.svg?style=social&label=Follow" alt="Follow us on Twitter"></a>
-</p>
-  <!--[![Backers on Open Collective](https://opencollective.com/nest/backers/badge.svg)](https://opencollective.com/nest#backer)
-  [![Sponsors on Open Collective](https://opencollective.com/nest/sponsors/badge.svg)](https://opencollective.com/nest#sponsor)-->
+## Project structure
 
-## Description
-
-[Nest](https://github.com/nestjs/nest) framework TypeScript starter repository.
-
-## Project setup
-
-```bash
-$ npm install
+```
+apps/
+  api/                    # Main HTTP API application (default project)
+    src/
+      config/             # App-level config namespace (port, CORS, NODE_ENV)
+      app.module.ts
+      main.ts
+    test/                 # e2e tests
+libs/
+  common/                 # Shared utilities (@app/common), e.g. validateEnv()
+  prisma/                 # PrismaModule/PrismaService + generated client (@app/prisma)
+  redis/                  # RedisModule/RedisService (@app/redis)
+  cloudinary/             # CloudinaryModule/CloudinaryService (@app/cloudinary)
+prisma/
+  schema.prisma           # Database schema (client is generated into libs/prisma)
+  migrations/
 ```
 
-## Compile and run the project
+Libraries are imported through path aliases, never relative paths:
 
-```bash
-# development
-$ npm run start
-
-# watch mode
-$ npm run start:dev
-
-# production mode
-$ npm run start:prod
+```ts
+import { PrismaService, User } from '@app/prisma';
+import { RedisService } from '@app/redis';
+import { CloudinaryModule, CloudinaryService } from '@app/cloudinary';
 ```
 
-## Run tests
+## Setup
 
 ```bash
-# unit tests
-$ npm run test
-
-# e2e tests
-$ npm run test:e2e
-
-# test coverage
-$ npm run test:cov
+cp .env.example .env        # then fill in the values
+docker compose up -d        # Postgres (localhost:5431) + Redis (localhost:6379)
+npm install                 # also runs `prisma generate` (postinstall)
+npm run prisma:migrate      # apply migrations to the dev database
+npm run start:dev
 ```
 
-## Deployment
+## Scripts
 
-When you're ready to deploy your NestJS application to production, there are some key steps you can take to ensure it runs as efficiently as possible. Check out the [deployment documentation](https://docs.nestjs.com/deployment) for more information.
+| Script                             | Description                                     |
+| ---------------------------------- | ----------------------------------------------- |
+| `start:dev`                        | Run the `api` app in watch mode                 |
+| `build` / `start:prod`             | Build to `dist/apps/api` and run it             |
+| `typecheck`                        | Type-check the whole monorepo (`tsc --noEmit`)  |
+| `lint` / `format`                  | ESLint (with fix) / Prettier over apps and libs |
+| `test` / `test:cov` / `test:e2e`   | Unit tests, coverage, e2e tests                 |
+| `prisma:generate`                  | Regenerate the Prisma client                    |
+| `prisma:migrate` / `prisma:deploy` | Create+apply migrations (dev) / apply (prod)    |
+| `prisma:studio`                    | Open Prisma Studio                              |
 
-If you are looking for a cloud-based platform to deploy your NestJS application, check out [Mau](https://mau.nestjs.com), our official platform for deploying NestJS applications on AWS. Mau makes deployment straightforward and fast, requiring just a few simple steps:
+## Configuration
+
+Configuration uses `@nestjs/config` [namespaces](https://docs.nestjs.com/techniques/configuration#configuration-namespaces):
+
+- The app calls `ConfigModule.forRoot()` once, which loads `.env`.
+- Each library owns its env vars: it declares a validation class and a `registerAs()` namespace
+  (`databaseConfig`, `redisConfig`, `cloudinaryConfig`) and registers it with
+  `ConfigModule.forFeature()`. Missing or invalid variables fail at startup with a clear message.
+- Inject typed config instead of reading raw keys:
+
+  ```ts
+  constructor(
+    @Inject(redisConfig.KEY) config: ConfigType<typeof redisConfig>,
+  ) {}
+  ```
+
+See `.env.example` for all variables.
+
+### Module scope
+
+- `PrismaModule` and `RedisModule` are global, imported once in `AppModule`.
+- `CloudinaryModule` is **not** global. Import it in the feature modules that upload files; its
+  `CLOUDINARY_*` variables are only required once a module imports it.
+
+## Adding apps and libraries
 
 ```bash
-$ npm install -g @nestjs/mau
-$ mau deploy
+npx nest g app <name>       # e.g. a background worker
+npx nest g lib <name>       # accept the default "@app" prefix
 ```
 
-With Mau, you can deploy your application in just a few clicks, allowing you to focus on building features rather than managing infrastructure.
+The CLI updates `nest-cli.json` and `tsconfig.json` paths. Also add the new lib to the
+`moduleNameMapper` in `package.json` (unit tests) and `apps/api/test/jest-e2e.json` (e2e).
 
-## Resources
+## Notes
 
-Check out a few resources that may come in handy when working with NestJS:
-
-- Visit the [NestJS Documentation](https://docs.nestjs.com) to learn more about the framework.
-- For questions and support, please visit our [Discord channel](https://discord.gg/G7Qnnhy).
-- To dive deeper and get more hands-on experience, check out our official video [courses](https://courses.nestjs.com/).
-- Deploy your application to AWS with the help of [NestJS Mau](https://mau.nestjs.com) in just a few clicks.
-- Visualize your application graph and interact with the NestJS application in real-time using [NestJS Devtools](https://devtools.nestjs.com).
-- Need help with your project (part-time to full-time)? Check out our official [enterprise support](https://enterprise.nestjs.com).
-- To stay in the loop and get updates, follow us on [X](https://x.com/nestframework) and [LinkedIn](https://linkedin.com/company/nestjs).
-- Looking for a job, or have a job to offer? Check out our official [Jobs board](https://jobs.nestjs.com).
-
-## Support
-
-Nest is an MIT-licensed open source project. It can grow thanks to the sponsors and support by the amazing backers. If you'd like to join them, please [read more here](https://docs.nestjs.com/support).
-
-## Stay in touch
-
-- Author - [Kamil Myśliwiec](https://twitter.com/kammysliwiec)
-- Website - [https://nestjs.com](https://nestjs.com/)
-- Twitter - [@nestframework](https://twitter.com/nestframework)
-
-## License
-
-Nest is [MIT licensed](https://github.com/nestjs/nest/blob/master/LICENSE).
+- `@nestjs/config` v12 is ESM-only. The test scripts run Jest with `--experimental-vm-modules`
+  so it can `require()` it. Use `npm test`, not bare `npx jest`.
+- The Prisma client is generated into `libs/prisma/src/generated` (git-ignored) with
+  extensionless imports so webpack and Jest resolve it without extra config.

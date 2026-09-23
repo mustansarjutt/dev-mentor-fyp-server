@@ -1,7 +1,10 @@
 generator client {
-  provider     = "prisma-client"
-  output       = "../src/generated/prisma"
-  moduleFormat = "cjs"
+  provider            = "prisma-client"
+  output              = "../libs/prisma/src/generated/prisma"
+  moduleFormat        = "cjs"
+  // Extensionless relative imports so webpack (Nest monorepo builder) and Jest
+  // resolve the generated .ts files without extra resolver configuration.
+  importFileExtension = ""
 }
 
 datasource db {
