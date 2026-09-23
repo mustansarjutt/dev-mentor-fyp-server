@@ -1,7 +1,7 @@
 import { Test } from '@nestjs/testing';
 import type { UploadApiOptions } from 'cloudinary';
 import { cloudinaryConfig } from './cloudinary.config';
-import { CLOUDINARY } from './cloudinary.constants';
+import { CLOUDINARY, CloudinaryFolder } from './cloudinary.constants';
 import { CloudinaryService } from './cloudinary.service';
 
 type UploadCallback = (error?: { message: string }, result?: unknown) => void;
@@ -45,21 +45,29 @@ describe('CloudinaryService', () => {
     service = moduleRef.get(CloudinaryService);
   });
 
-  it('uploads a buffer to the default folder', async () => {
+  it('uploads a buffer to the given folder under the root folder', async () => {
     const buffer = Buffer.from('file');
-    const promise = service.upload(buffer, { public_id: 'avatar' });
-    uploadCallback(undefined, { public_id: 'dev-mentor/avatar' });
+    const promise = service.upload(buffer, CloudinaryFolder.USERS, {
+      public_id: 'avatar',
+    });
+    uploadCallback(undefined, { public_id: 'dev-mentor/users/avatar' });
 
-    await expect(promise).resolves.toEqual({ public_id: 'dev-mentor/avatar' });
+    await expect(promise).resolves.toEqual({
+      public_id: 'dev-mentor/users/avatar',
+    });
     expect(client.uploader.upload_stream).toHaveBeenCalledWith(
-      { folder: 'dev-mentor', resource_type: 'auto', public_id: 'avatar' },
+      {
+        folder: 'dev-mentor/users',
+        resource_type: 'auto',
+        public_id: 'avatar',
+      },
       expect.any(Function),
     );
     expect(stream.end).toHaveBeenCalledWith(buffer);
   });
 
   it('rejects with an Error when the upload fails', async () => {
-    const promise = service.upload(Buffer.from('file'));
+    const promise = service.upload(Buffer.from('file'), CloudinaryFolder.POSTS);
     uploadCallback({ message: 'Invalid image file' });
 
     await expect(promise).rejects.toThrow(

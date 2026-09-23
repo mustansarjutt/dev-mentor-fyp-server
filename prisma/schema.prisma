@@ -2,8 +2,6 @@ generator client {
   provider            = "prisma-client"
   output              = "../libs/prisma/src/generated/prisma"
   moduleFormat        = "cjs"
-  // Extensionless relative imports so webpack (Nest monorepo builder) and Jest
-  // resolve the generated .ts files without extra resolver configuration.
   importFileExtension = ""
 }
 
@@ -11,16 +9,55 @@ datasource db {
   provider = "postgresql"
 }
 
+enum UserRole {
+  JUNIOR_DEVELOPER
+  SENIOR_MENTOR
+  ADMIN
+}
+
+enum UserStatus {
+  ACTIVE
+  SUSPENDED
+}
+
+enum MentorApprovalStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
 
 model User {
-  id String @id @default(uuid())
+  id        String     @id @default(uuid())
   firstName String
-  lastName String
-  email String @unique
-  password String
+  lastName  String
+  email     String     @unique
+  role      UserRole
+  status    UserStatus @default(ACTIVE)
+  password  String
+  avatarUrl String?
+
+  mentorProfile MentorProfile?
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
   @@index([email])
+}
+
+model MentorProfile {
+  id              String               @id @default(uuid())
+  userId          String               @unique
+  user            User                 @relation(fields: [userId], references: [id], onDelete: Cascade)
+  githubUrl       String
+  yearsExperience Int?
+  expertise       String[]
+  bio             String?
+  approvalStatus  MentorApprovalStatus @default(PENDING)
+  verifiedAt      DateTime?
+  rejectionReason String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([approvalStatus])
 }

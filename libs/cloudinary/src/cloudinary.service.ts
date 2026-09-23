@@ -7,7 +7,7 @@ import type {
   UrlOptions,
 } from 'cloudinary';
 import { cloudinaryConfig } from './cloudinary.config';
-import { CLOUDINARY } from './cloudinary.constants';
+import { CLOUDINARY, CloudinaryFolder } from './cloudinary.constants';
 import type { CloudinaryClient } from './cloudinary.provider';
 
 export type CloudinaryResourceType = 'image' | 'video' | 'raw';
@@ -24,11 +24,16 @@ export class CloudinaryService {
 
   upload(
     file: Buffer,
-    options: UploadApiOptions = {},
+    folder: CloudinaryFolder,
+    options: Omit<UploadApiOptions, 'folder'> = {},
   ): Promise<UploadApiResponse> {
     return new Promise((resolve, reject) => {
       const stream = this.cloudinary.uploader.upload_stream(
-        { folder: this.config.folder, resource_type: 'auto', ...options },
+        {
+          resource_type: 'auto',
+          ...options,
+          folder: `${this.config.folder}/${folder}`,
+        },
         (error, result) => {
           if (error || !result) {
             this.logger.error(`Upload failed: ${error?.message}`);
