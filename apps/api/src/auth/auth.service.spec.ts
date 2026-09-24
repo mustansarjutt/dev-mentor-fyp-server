@@ -21,6 +21,7 @@ describe('AuthService', () => {
   const prisma = {
     user: {
       findUnique: jest.fn(),
+      findUniqueOrThrow: jest.fn(),
       create: jest.fn<Promise<unknown>, [object]>(),
       update: jest.fn<
         Promise<unknown>,
@@ -343,6 +344,47 @@ describe('AuthService', () => {
           email: 'ali@test.com',
           otp: '000000',
           newPassword: 'NewSecret#1',
+        }),
+      ).rejects.toThrow(BadRequestException);
+      expect(prisma.user.update).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('changePassword', () => {
+    beforeEach(() => {
+      prisma.user.findUniqueOrThrow.mockResolvedValue({
+        password: bcrypt.hashSync('Secret#123', 4),
+      });
+    });
+
+    it('stores a bcrypt hash of the new password', async () => {
+      await service.changePassword('u1', {
+        currentPassword: 'Secret#123',
+        newPassword: 'NewSecret#1',
+      });
+
+      const { where, data } = prisma.user.update.mock.calls[0][0];
+      expect(where).toEqual({ id: 'u1' });
+      await expect(bcrypt.compare('NewSecret#1', data.password)).resolves.toBe(
+        true,
+      );
+    });
+
+    it('rejects a wrong current password', async () => {
+      await expect(
+        service.changePassword('u1', {
+          currentPassword: 'Wrong#123',
+          newPassword: 'NewSecret#1',
+        }),
+      ).rejects.toThrow('Current password is incorrect');
+      expect(prisma.user.update).not.toHaveBeenCalled();
+    });
+
+    it('rejects a new password equal to the current one', async () => {
+      await expect(
+        service.changePassword('u1', {
+          currentPassword: 'Secret#123',
+          newPassword: 'Secret#123',
         }),
       ).rejects.toThrow(BadRequestException);
       expect(prisma.user.update).not.toHaveBeenCalled();

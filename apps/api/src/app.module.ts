@@ -6,6 +6,7 @@ import { AppController } from './app.controller';
 import { AppService } from './app.service';
 import { AuthModule } from './auth';
 import { appConfig } from './config';
+import { UserModule } from './user';
 
 @Module({
   imports: [
@@ -17,6 +18,7 @@ import { appConfig } from './config';
     PrismaModule,
     RedisModule,
     AuthModule,
+    UserModule,
   ],
   controllers: [AppController],
   providers: [AppService],

@@ -6,7 +6,6 @@ export class LoginDto {
   @IsEmail()
   email: string;
 
-  // Only presence is checked here; strength rules apply when a password is set.
   @IsString()
   @IsNotEmpty()
   @MaxLength(72)

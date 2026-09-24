@@ -1,6 +1,7 @@
 import { MailerService } from '@app/mailer';
 import { Prisma, PrismaService, UserRole, UserStatus } from '@app/prisma';
 import {
+  BadRequestException,
   ConflictException,
   ForbiddenException,
   HttpException,
@@ -17,6 +18,7 @@ import {
   OtpPurpose,
 } from './auth.constants';
 import {
+  ChangePasswordDto,
   ForgotPasswordDto,
   LoginDto,
   RegisterDto,
@@ -176,6 +178,31 @@ export class AuthService {
     });
 
     return { message: 'Password has been reset. You can now log in' };
+  }
+
+  async changePassword(
+    userId: string,
+    { currentPassword, newPassword }: ChangePasswordDto,
+  ) {
+    const { password: passwordHash } = await this.prisma.user.findUniqueOrThrow(
+      { where: { id: userId }, select: { password: true } },
+    );
+
+    if (!(await bcrypt.compare(currentPassword, passwordHash))) {
+      throw new BadRequestException('Current password is incorrect');
+    }
+    if (currentPassword === newPassword) {
+      throw new BadRequestException(
+        'New password must be different from the current password',
+      );
+    }
+
+    await this.prisma.user.update({
+      where: { id: userId },
+      data: { password: await bcrypt.hash(newPassword, BCRYPT_SALT_ROUNDS) },
+    });
+
+    return { message: 'Password has been changed' };
   }
 
   private async assertEmailAvailable(email: string) {

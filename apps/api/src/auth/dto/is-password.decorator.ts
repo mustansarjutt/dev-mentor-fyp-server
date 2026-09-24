@@ -16,7 +16,6 @@ export function IsPassword() {
       },
       { message: PASSWORD_RULES_MESSAGE },
     ),
-    // bcrypt silently ignores everything after the first 72 bytes.
     MaxLength(72, { message: 'Password must be at most 72 characters' }),
   );
 }

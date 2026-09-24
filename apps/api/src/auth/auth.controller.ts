@@ -1,15 +1,15 @@
 import {
   Body,
   Controller,
-  Get,
   HttpCode,
   HttpStatus,
+  Patch,
   Post,
 } from '@nestjs/common';
 import { AuthService } from './auth.service';
-import type { AuthUser } from './auth.types';
 import { CurrentUser, Public } from './decorators';
 import {
+  ChangePasswordDto,
   ForgotPasswordDto,
   LoginDto,
   RegisterDto,
@@ -55,8 +55,11 @@ export class AuthController {
     return this.authService.resetPassword(dto);
   }
 
-  @Get('me')
-  getCurrentUser(@CurrentUser() user: AuthUser) {
-    return user;
+  @Patch('change-password')
+  changePassword(
+    @CurrentUser('id') userId: string,
+    @Body() dto: ChangePasswordDto,
+  ) {
+    return this.authService.changePassword(userId, dto);
   }
 }

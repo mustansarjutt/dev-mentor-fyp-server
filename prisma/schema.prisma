@@ -27,14 +27,15 @@ enum MentorApprovalStatus {
 }
 
 model User {
-  id        String     @id @default(uuid())
-  firstName String
-  lastName  String
-  email     String     @unique
-  role      UserRole
-  status    UserStatus @default(ACTIVE)
-  password  String
-  avatarUrl String?
+  id             String     @id @default(uuid())
+  firstName      String
+  lastName       String
+  email          String     @unique
+  role           UserRole
+  status         UserStatus @default(ACTIVE)
+  password       String
+  avatarUrl      String?
+  avatarPublicId String?
 
   mentorProfile MentorProfile?
 
