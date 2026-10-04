@@ -5,9 +5,14 @@ import {
   PrismaService,
   UserRole,
 } from '@app/prisma';
-import { ForbiddenException, Injectable, Logger } from '@nestjs/common';
+import {
+  ConflictException,
+  ForbiddenException,
+  Injectable,
+  Logger,
+} from '@nestjs/common';
 import type { AuthUser } from '../auth';
-import { UpdateProfileDto } from './dto';
+import { MentorApplicationDto, UpdateProfileDto } from './dto';
 import { AVATAR_SIZE_PX } from './user.constants';
 import { profileSelect } from './user.select';
 
@@ -58,6 +63,36 @@ export class UserService {
       message: 'Profile updated successfully',
       user: updatedUser,
     };
+  }
+
+  async submitMentorApplication(user: AuthUser, dto: MentorApplicationDto) {
+    if (user.role !== UserRole.SENIOR_MENTOR) {
+      throw new ForbiddenException(
+        'Only mentors can submit a mentor application',
+      );
+    }
+
+    try {
+      const { user: updatedUser } = await this.prisma.mentorProfile.create({
+        data: { ...dto, expertise: dto.expertise ?? [], userId: user.id },
+        select: { user: { select: profileSelect } },
+      });
+
+      return {
+        message: 'Mentor application submitted. It will be reviewed shortly',
+        user: updatedUser,
+      };
+    } catch (error) {
+      if (
+        error instanceof Prisma.PrismaClientKnownRequestError &&
+        error.code === 'P2002'
+      ) {
+        throw new ConflictException(
+          'You have already submitted a mentor application',
+        );
+      }
+      throw error;
+    }
   }
 
   async updateAvatar(user: AuthUser, file: Express.Multer.File) {
@@ -132,13 +167,19 @@ export class UserService {
     userId: string,
     fields: Omit<UpdateProfileDto, 'firstName' | 'lastName'>,
   ): Promise<Prisma.MentorProfileUpdateWithoutUserInput> {
-    if (fields.githubUrl === undefined) return fields;
-
     const current = await this.prisma.mentorProfile.findUnique({
       where: { userId },
       select: { githubUrl: true },
     });
-    if (current?.githubUrl === fields.githubUrl) return fields;
+    if (!current) {
+      throw new ConflictException('Submit your mentor application first');
+    }
+    if (
+      fields.githubUrl === undefined ||
+      fields.githubUrl === current.githubUrl
+    ) {
+      return fields;
+    }
 
     return {
       ...fields,

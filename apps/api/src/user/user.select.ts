@@ -1,4 +1,5 @@
 import type { Prisma } from '@app/prisma';
+import { authUserSelect } from '../auth/auth.select';
 
 export const mentorProfileSelect = {
   id: true,
@@ -12,13 +13,6 @@ export const mentorProfileSelect = {
 } satisfies Prisma.MentorProfileSelect;
 
 export const profileSelect = {
-  id: true,
-  firstName: true,
-  lastName: true,
-  email: true,
-  role: true,
-  avatarUrl: true,
-  createdAt: true,
-  updatedAt: true,
+  ...authUserSelect,
   mentorProfile: { select: mentorProfileSelect },
 } satisfies Prisma.UserSelect;

@@ -1,20 +1,11 @@
 import { UserRole } from '@app/prisma';
 import { Transform } from 'class-transformer';
 import {
-  ArrayMaxSize,
-  IsArray,
   IsEmail,
   IsIn,
-  IsInt,
   IsNotEmpty,
-  IsOptional,
   IsString,
-  IsUrl,
-  Matches,
-  Max,
   MaxLength,
-  Min,
-  ValidateIf,
 } from 'class-validator';
 import { IsPassword } from './is-password.decorator';
 import { NormalizeEmail } from './normalize-email.transform';
@@ -52,29 +43,4 @@ export class RegisterDto {
     message: `role must be one of: ${SELF_REGISTER_ROLES.join(', ')}`,
   })
   role: (typeof SELF_REGISTER_ROLES)[number];
-
-  @ValidateIf((dto: RegisterDto) => dto.role === UserRole.SENIOR_MENTOR)
-  @IsUrl({ protocols: ['https'], require_protocol: true })
-  @Matches(/^https:\/\/(www\.)?github\.com\/[A-Za-z0-9-]+\/?$/, {
-    message: 'githubUrl must be a GitHub profile URL',
-  })
-  githubUrl?: string;
-
-  @IsOptional()
-  @IsInt()
-  @Min(0)
-  @Max(60)
-  yearsExperience?: number;
-
-  @IsOptional()
-  @IsArray()
-  @ArrayMaxSize(20)
-  @IsString({ each: true })
-  @MaxLength(50, { each: true })
-  expertise?: string[];
-
-  @IsOptional()
-  @IsString()
-  @MaxLength(1000)
-  bio?: string;
 }

@@ -1,5 +1,5 @@
 import { MailerService } from '@app/mailer';
-import { Prisma, PrismaService, UserRole, UserStatus } from '@app/prisma';
+import { Prisma, PrismaService, UserStatus, type User } from '@app/prisma';
 import {
   BadRequestException,
   ConflictException,
@@ -25,7 +25,7 @@ import {
   ResetPasswordDto,
   VerifyOtpDto,
 } from './dto';
-import { profileSelect } from '../user/user.select';
+import { authUserSelect } from './auth.select';
 import type { JwtPayload } from './auth.types';
 import { OtpService } from './otp.service';
 
@@ -101,6 +101,7 @@ export class AuthService {
     );
 
     const user = await this.createUser(pending);
+    const accessToken = await this.signAccessToken(user);
 
     this.mailer
       .sendWelcomeEmail(user.email, { name: user.firstName })
@@ -110,13 +111,17 @@ export class AuthService {
         ),
       );
 
-    return { message: 'Email verified. Your account has been created', user };
+    return {
+      message: 'Email verified. Your account has been created',
+      accessToken,
+      user,
+    };
   }
 
   async loginUser({ email, password }: LoginDto) {
     const found = await this.prisma.user.findUnique({
       where: { email },
-      select: { ...profileSelect, password: true, status: true },
+      select: { ...authUserSelect, password: true, status: true },
     });
 
     if (!found) {
@@ -133,12 +138,7 @@ export class AuthService {
       throw new ForbiddenException('Your account has been suspended');
     }
 
-    const payload: JwtPayload = {
-      sub: user.id,
-      email: user.email,
-      role: user.role,
-    };
-    const accessToken = await this.jwt.signAsync(payload);
+    const accessToken = await this.signAccessToken(user);
 
     return { message: 'Logged in successfully', accessToken, user };
   }
@@ -209,6 +209,15 @@ export class AuthService {
     return { message: 'Password has been changed' };
   }
 
+  private signAccessToken(user: Pick<User, 'id' | 'email' | 'role'>) {
+    const payload: JwtPayload = {
+      sub: user.id,
+      email: user.email,
+      role: user.role,
+    };
+    return this.jwt.signAsync(payload);
+  }
+
   private async assertEmailAvailable(email: string) {
     const existing = await this.prisma.user.findUnique({
       where: { email },
@@ -221,8 +230,6 @@ export class AuthService {
   }
 
   private async createUser(pending: PendingRegistration) {
-    const isMentor = pending.role === UserRole.SENIOR_MENTOR;
-
     try {
       return await this.prisma.user.create({
         data: {
@@ -231,19 +238,8 @@ export class AuthService {
           email: pending.email,
           password: pending.passwordHash,
           role: pending.role,
-          mentorProfile:
-            isMentor && pending.githubUrl
-              ? {
-                  create: {
-                    githubUrl: pending.githubUrl,
-                    yearsExperience: pending.yearsExperience,
-                    expertise: pending.expertise ?? [],
-                    bio: pending.bio,
-                  },
-                }
-              : undefined,
         },
-        select: profileSelect,
+        select: authUserSelect,
       });
     } catch (error) {
       if (

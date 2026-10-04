@@ -10,8 +10,8 @@ import {
 import { JwtService } from '@nestjs/jwt';
 import { Test } from '@nestjs/testing';
 import * as bcrypt from 'bcrypt';
-import { profileSelect } from '../user/user.select';
 import { OtpPurpose } from './auth.constants';
+import { authUserSelect } from './auth.select';
 import { AuthService } from './auth.service';
 import { RegisterDto } from './dto';
 import { OtpService } from './otp.service';
@@ -134,7 +134,7 @@ describe('AuthService', () => {
       passwordHash: 'hash',
     };
 
-    it('creates the user only after the OTP is verified', async () => {
+    it('creates the user after the OTP is verified and logs them in', async () => {
       otp.verify.mockResolvedValue({
         ...pending,
         role: UserRole.JUNIOR_DEVELOPER,
@@ -143,7 +143,9 @@ describe('AuthService', () => {
         id: 'u1',
         email: 'sara@test.com',
         firstName: 'Sara',
+        role: UserRole.JUNIOR_DEVELOPER,
       });
+      jwt.signAsync.mockResolvedValue('token');
 
       const result = await service.verifyOtp({
         email: 'sara@test.com',
@@ -160,41 +162,38 @@ describe('AuthService', () => {
           email: 'sara@test.com',
           password: 'hash',
           role: UserRole.JUNIOR_DEVELOPER,
-          mentorProfile: undefined,
         },
-        select: profileSelect,
+        select: authUserSelect,
       });
+      expect(jwt.signAsync).toHaveBeenCalledWith({
+        sub: 'u1',
+        email: 'sara@test.com',
+        role: UserRole.JUNIOR_DEVELOPER,
+      });
+      expect(result.accessToken).toBe('token');
       expect(result.user).toEqual({
         id: 'u1',
         email: 'sara@test.com',
         firstName: 'Sara',
+        role: UserRole.JUNIOR_DEVELOPER,
       });
       expect(mailer.sendWelcomeEmail).toHaveBeenCalled();
     });
 
-    it('creates a pending mentor profile for mentors', async () => {
+    it('creates a mentor without a mentor profile', async () => {
       otp.verify.mockResolvedValue({
         ...pending,
         role: UserRole.SENIOR_MENTOR,
-        githubUrl: 'https://github.com/sara',
-        expertise: ['NestJS'],
       });
       prisma.user.create.mockResolvedValue({ id: 'u1', ...pending });
 
       await service.verifyOtp({ email: 'sara@test.com', otp: '123456' });
 
-      expect(prisma.user.create.mock.calls[0][0]).toMatchObject({
-        data: {
-          role: UserRole.SENIOR_MENTOR,
-          mentorProfile: {
-            create: {
-              githubUrl: 'https://github.com/sara',
-              expertise: ['NestJS'],
-            },
-          },
-        },
-        select: profileSelect,
-      });
+      const { data } = prisma.user.create.mock.calls[0][0] as {
+        data: object;
+      };
+      expect(data).toMatchObject({ role: UserRole.SENIOR_MENTOR });
+      expect(data).not.toHaveProperty('mentorProfile');
     });
 
     it('does not create a user when the OTP is invalid', async () => {
@@ -233,7 +232,7 @@ describe('AuthService', () => {
       password: bcrypt.hashSync('Secret#123', 4),
     };
 
-    it('returns an access token and the profile without password or status', async () => {
+    it('returns an access token and the user without password or status', async () => {
       prisma.user.findUnique.mockResolvedValue(user);
       jwt.signAsync.mockResolvedValue('token');
 
@@ -244,7 +243,7 @@ describe('AuthService', () => {
 
       expect(prisma.user.findUnique).toHaveBeenCalledWith({
         where: { email: 'ali@test.com' },
-        select: { ...profileSelect, password: true, status: true },
+        select: { ...authUserSelect, password: true, status: true },
       });
       expect(jwt.signAsync).toHaveBeenCalledWith({
         sub: 'u1',

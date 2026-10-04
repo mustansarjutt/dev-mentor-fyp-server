@@ -51,24 +51,6 @@ describe('auth DTOs', () => {
     ).toHaveProperty('role');
   });
 
-  it('requires a GitHub profile URL for mentors', () => {
-    const mentor = { ...validRegister, role: 'SENIOR_MENTOR' };
-
-    expect(errorsFor(RegisterDto, mentor)).toHaveProperty('githubUrl');
-    expect(
-      errorsFor(RegisterDto, {
-        ...mentor,
-        githubUrl: 'https://gitlab.com/ali',
-      }),
-    ).toHaveProperty('githubUrl');
-    expect(
-      errorsFor(RegisterDto, {
-        ...mentor,
-        githubUrl: 'https://github.com/ali',
-      }),
-    ).toEqual({});
-  });
-
   it('requires the OTP to be exactly 6 digits', () => {
     const base = { email: 'ali@test.com', newPassword: 'Secret#123' };
 

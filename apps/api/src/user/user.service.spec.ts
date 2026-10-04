@@ -1,11 +1,12 @@
 import { CloudinaryFolder, CloudinaryService } from '@app/cloudinary';
 import {
   MentorApprovalStatus,
+  Prisma,
   PrismaService,
   UserRole,
   UserStatus,
 } from '@app/prisma';
-import { ForbiddenException } from '@nestjs/common';
+import { ConflictException, ForbiddenException } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import type { AuthUser } from '../auth';
 import { UserService } from './user.service';
@@ -26,6 +27,7 @@ describe('UserService', () => {
     },
     mentorProfile: {
       findUnique: jest.fn(),
+      create: jest.fn<Promise<unknown>, [{ data: Record<string, unknown> }]>(),
     },
   };
   const cloudinary = {
@@ -121,7 +123,27 @@ describe('UserService', () => {
       expect(prisma.user.update).not.toHaveBeenCalled();
     });
 
+    it('asks a mentor without a profile to apply first', async () => {
+      prisma.mentorProfile.findUnique.mockResolvedValue(null);
+
+      await expect(
+        service.updateProfile(mentor, { bio: 'Hello' }),
+      ).rejects.toThrow(ConflictException);
+      expect(prisma.user.update).not.toHaveBeenCalled();
+    });
+
+    it('lets a mentor without a profile update their name', async () => {
+      await service.updateProfile(mentor, { firstName: 'Sara' });
+
+      expect(prisma.mentorProfile.findUnique).not.toHaveBeenCalled();
+      expect(prisma.user.update).toHaveBeenCalled();
+    });
+
     it('updates the mentor profile without touching approval', async () => {
+      prisma.mentorProfile.findUnique.mockResolvedValue({
+        githubUrl: 'https://github.com/sara',
+      });
+
       await service.updateProfile(mentor, {
         bio: 'NestJS mentor',
         expertise: ['NestJS'],
@@ -135,7 +157,6 @@ describe('UserService', () => {
           yearsExperience: null,
         },
       });
-      expect(prisma.mentorProfile.findUnique).not.toHaveBeenCalled();
     });
 
     it('sends the mentor back for approval when the GitHub URL changes', async () => {
@@ -169,6 +190,47 @@ describe('UserService', () => {
       expect(prisma.user.update.mock.calls[0][0].data.mentorProfile).toEqual({
         update: { githubUrl: 'https://github.com/same' },
       });
+    });
+  });
+
+  describe('submitMentorApplication', () => {
+    const mentor: AuthUser = { ...user, role: UserRole.SENIOR_MENTOR };
+    const application = { githubUrl: 'https://github.com/sara' };
+
+    it('creates a mentor profile and returns the updated user', async () => {
+      prisma.mentorProfile.create.mockResolvedValue({ user: { id: 'u1' } });
+
+      await expect(
+        service.submitMentorApplication(mentor, application),
+      ).resolves.toEqual({
+        message: 'Mentor application submitted. It will be reviewed shortly',
+        user: { id: 'u1' },
+      });
+      expect(prisma.mentorProfile.create.mock.calls[0][0].data).toEqual({
+        githubUrl: 'https://github.com/sara',
+        expertise: [],
+        userId: 'u1',
+      });
+    });
+
+    it('does not let a junior developer apply', async () => {
+      await expect(
+        service.submitMentorApplication(user, application),
+      ).rejects.toThrow(ForbiddenException);
+      expect(prisma.mentorProfile.create).not.toHaveBeenCalled();
+    });
+
+    it('rejects a second application', async () => {
+      prisma.mentorProfile.create.mockRejectedValue(
+        new Prisma.PrismaClientKnownRequestError('Unique constraint', {
+          code: 'P2002',
+          clientVersion: 'test',
+        }),
+      );
+
+      await expect(
+        service.submitMentorApplication(mentor, application),
+      ).rejects.toThrow('You have already submitted a mentor application');
     });
   });
 
