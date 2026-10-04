@@ -1,5 +1,11 @@
 import { CloudinaryFolder, CloudinaryService } from '@app/cloudinary';
-import { PrismaService, UserRole, UserStatus } from '@app/prisma';
+import {
+  MentorApprovalStatus,
+  PrismaService,
+  UserRole,
+  UserStatus,
+} from '@app/prisma';
+import { ForbiddenException } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import type { AuthUser } from '../auth';
 import { UserService } from './user.service';
@@ -9,8 +15,17 @@ describe('UserService', () => {
 
   const prisma = {
     user: {
-      findUniqueOrThrow: jest.fn(),
-      update: jest.fn(),
+      findUniqueOrThrow: jest.fn<
+        Promise<unknown>,
+        [{ where: { id: string }; select: Record<string, unknown> }]
+      >(),
+      update: jest.fn<
+        Promise<unknown>,
+        [{ where: { id: string }; data: Record<string, unknown> }]
+      >(),
+    },
+    mentorProfile: {
+      findUnique: jest.fn(),
     },
   };
   const cloudinary = {
@@ -59,6 +74,104 @@ describe('UserService', () => {
     service = moduleRef.get(UserService);
   });
 
+  describe('getMe', () => {
+    it('selects only public fields, including the mentor approval state', async () => {
+      prisma.user.findUniqueOrThrow.mockResolvedValue({ id: 'u1' });
+
+      await expect(service.getMe('u1')).resolves.toEqual({
+        user: { id: 'u1' },
+      });
+
+      const { where, select } = prisma.user.findUniqueOrThrow.mock.calls[0][0];
+      expect(where).toEqual({ id: 'u1' });
+      expect(select).not.toHaveProperty('password');
+      expect(select).not.toHaveProperty('avatarPublicId');
+      expect(select).not.toHaveProperty('status');
+      expect(select.mentorProfile).toEqual({
+        select: expect.objectContaining({
+          approvalStatus: true,
+          rejectionReason: true,
+        }) as unknown,
+      });
+    });
+  });
+
+  describe('updateProfile', () => {
+    const mentor: AuthUser = { ...user, role: UserRole.SENIOR_MENTOR };
+
+    it('updates the name of any user', async () => {
+      await service.updateProfile(user, { firstName: 'Ahmed' });
+
+      expect(prisma.user.update).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { id: 'u1' },
+          data: {
+            firstName: 'Ahmed',
+            lastName: undefined,
+            mentorProfile: undefined,
+          },
+        }),
+      );
+    });
+
+    it('does not let a junior developer set mentor fields', async () => {
+      await expect(
+        service.updateProfile(user, { bio: 'Hello' }),
+      ).rejects.toThrow(ForbiddenException);
+      expect(prisma.user.update).not.toHaveBeenCalled();
+    });
+
+    it('updates the mentor profile without touching approval', async () => {
+      await service.updateProfile(mentor, {
+        bio: 'NestJS mentor',
+        expertise: ['NestJS'],
+        yearsExperience: null,
+      });
+
+      expect(prisma.user.update.mock.calls[0][0].data.mentorProfile).toEqual({
+        update: {
+          bio: 'NestJS mentor',
+          expertise: ['NestJS'],
+          yearsExperience: null,
+        },
+      });
+      expect(prisma.mentorProfile.findUnique).not.toHaveBeenCalled();
+    });
+
+    it('sends the mentor back for approval when the GitHub URL changes', async () => {
+      prisma.mentorProfile.findUnique.mockResolvedValue({
+        githubUrl: 'https://github.com/old',
+      });
+
+      await service.updateProfile(mentor, {
+        githubUrl: 'https://github.com/new',
+      });
+
+      expect(prisma.user.update.mock.calls[0][0].data.mentorProfile).toEqual({
+        update: {
+          githubUrl: 'https://github.com/new',
+          approvalStatus: MentorApprovalStatus.PENDING,
+          verifiedAt: null,
+          rejectionReason: null,
+        },
+      });
+    });
+
+    it('keeps the approval when the same GitHub URL is sent again', async () => {
+      prisma.mentorProfile.findUnique.mockResolvedValue({
+        githubUrl: 'https://github.com/same',
+      });
+
+      await service.updateProfile(mentor, {
+        githubUrl: 'https://github.com/same',
+      });
+
+      expect(prisma.user.update.mock.calls[0][0].data.mentorProfile).toEqual({
+        update: { githubUrl: 'https://github.com/same' },
+      });
+    });
+  });
+
   describe('updateAvatar', () => {
     it('uploads the image and stores its url and public id', async () => {
       const result = await service.updateAvatar(user, file);
@@ -77,7 +190,8 @@ describe('UserService', () => {
           },
         }),
       );
-      expect(result.avatarPublicId).toBe('dev-mentor/users/new');
+      expect(result.message).toBe('Avatar updated successfully');
+      expect(result.user.avatarUrl).toBe('https://res.cloudinary.com/new.jpg');
       expect(cloudinary.delete).not.toHaveBeenCalled();
     });
 
@@ -115,7 +229,9 @@ describe('UserService', () => {
 
       await expect(
         service.updateAvatar(withAvatar, file),
-      ).resolves.toMatchObject({ avatarPublicId: 'dev-mentor/users/new' });
+      ).resolves.toMatchObject({
+        user: { avatarUrl: 'https://res.cloudinary.com/new.jpg' },
+      });
     });
   });
 
@@ -130,11 +246,17 @@ describe('UserService', () => {
         }),
       );
       expect(cloudinary.delete).toHaveBeenCalledWith('dev-mentor/users/old');
-      expect(result.avatarUrl).toBeNull();
+      expect(result.message).toBe('Avatar removed successfully');
+      expect(result.user.avatarUrl).toBeNull();
     });
 
-    it('does nothing when the user has no avatar', async () => {
-      await expect(service.removeAvatar(user)).resolves.toBe(user);
+    it('returns the profile without writing when the user has no avatar', async () => {
+      prisma.user.findUniqueOrThrow.mockResolvedValue({ id: 'u1' });
+
+      await expect(service.removeAvatar(user)).resolves.toEqual({
+        message: 'No avatar to remove',
+        user: { id: 'u1' },
+      });
       expect(prisma.user.update).not.toHaveBeenCalled();
       expect(cloudinary.delete).not.toHaveBeenCalled();
     });

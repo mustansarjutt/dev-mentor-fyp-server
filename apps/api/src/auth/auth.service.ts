@@ -25,6 +25,7 @@ import {
   ResetPasswordDto,
   VerifyOtpDto,
 } from './dto';
+import { profileSelect } from '../user/user.select';
 import type { JwtPayload } from './auth.types';
 import { OtpService } from './otp.service';
 
@@ -113,19 +114,22 @@ export class AuthService {
   }
 
   async loginUser({ email, password }: LoginDto) {
-    const found = await this.prisma.user.findUnique({ where: { email } });
+    const found = await this.prisma.user.findUnique({
+      where: { email },
+      select: { ...profileSelect, password: true, status: true },
+    });
 
     if (!found) {
       await bcrypt.compare(password, this.dummyHash);
       throw new UnauthorizedException(INVALID_CREDENTIALS_MESSAGE);
     }
 
-    const { password: passwordHash, ...user } = found;
+    const { password: passwordHash, status, ...user } = found;
     if (!(await bcrypt.compare(password, passwordHash))) {
       throw new UnauthorizedException(INVALID_CREDENTIALS_MESSAGE);
     }
 
-    if (user.status === UserStatus.SUSPENDED) {
+    if (status === UserStatus.SUSPENDED) {
       throw new ForbiddenException('Your account has been suspended');
     }
 
@@ -136,7 +140,7 @@ export class AuthService {
     };
     const accessToken = await this.jwt.signAsync(payload);
 
-    return { accessToken, user };
+    return { message: 'Logged in successfully', accessToken, user };
   }
 
   async forgotPassword({ email }: ForgotPasswordDto) {
@@ -239,8 +243,7 @@ export class AuthService {
                 }
               : undefined,
         },
-        omit: { password: true },
-        include: { mentorProfile: isMentor },
+        select: profileSelect,
       });
     } catch (error) {
       if (

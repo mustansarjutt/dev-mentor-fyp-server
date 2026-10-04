@@ -10,6 +10,7 @@ import {
 import { JwtService } from '@nestjs/jwt';
 import { Test } from '@nestjs/testing';
 import * as bcrypt from 'bcrypt';
+import { profileSelect } from '../user/user.select';
 import { OtpPurpose } from './auth.constants';
 import { AuthService } from './auth.service';
 import { RegisterDto } from './dto';
@@ -161,7 +162,7 @@ describe('AuthService', () => {
           role: UserRole.JUNIOR_DEVELOPER,
           mentorProfile: undefined,
         },
-        omit: { password: true },
+        select: profileSelect,
       });
       expect(result.user).toEqual({
         id: 'u1',
@@ -192,7 +193,7 @@ describe('AuthService', () => {
             },
           },
         },
-        include: { mentorProfile: true },
+        select: profileSelect,
       });
     });
 
@@ -232,7 +233,7 @@ describe('AuthService', () => {
       password: bcrypt.hashSync('Secret#123', 4),
     };
 
-    it('returns an access token and the user without the password', async () => {
+    it('returns an access token and the profile without password or status', async () => {
       prisma.user.findUnique.mockResolvedValue(user);
       jwt.signAsync.mockResolvedValue('token');
 
@@ -241,13 +242,19 @@ describe('AuthService', () => {
         password: 'Secret#123',
       });
 
+      expect(prisma.user.findUnique).toHaveBeenCalledWith({
+        where: { email: 'ali@test.com' },
+        select: { ...profileSelect, password: true, status: true },
+      });
       expect(jwt.signAsync).toHaveBeenCalledWith({
         sub: 'u1',
         email: 'ali@test.com',
         role: UserRole.JUNIOR_DEVELOPER,
       });
+      expect(result.message).toBe('Logged in successfully');
       expect(result.accessToken).toBe('token');
       expect(result.user).not.toHaveProperty('password');
+      expect(result.user).not.toHaveProperty('status');
     });
 
     it('rejects a wrong password', async () => {

@@ -1,14 +1,17 @@
 import {
+  Body,
   Controller,
   Delete,
   Get,
   ParseFilePipeBuilder,
+  Patch,
   Put,
   UploadedFile,
   UseInterceptors,
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { CurrentUser, type AuthUser } from '../auth';
+import { UpdateProfileDto } from './dto';
 import { AVATAR_FILE_TYPES, AVATAR_MAX_BYTES } from './user.constants';
 import { UserService } from './user.service';
 
@@ -19,6 +22,11 @@ export class UserController {
   @Get('me')
   getMe(@CurrentUser('id') userId: string) {
     return this.userService.getMe(userId);
+  }
+
+  @Patch('me')
+  updateProfile(@CurrentUser() user: AuthUser, @Body() dto: UpdateProfileDto) {
+    return this.userService.updateProfile(user, dto);
   }
 
   @Put('me/avatar')
