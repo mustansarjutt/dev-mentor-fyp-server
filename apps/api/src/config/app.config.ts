@@ -1,6 +1,14 @@
 import { validateEnv } from '@app/common';
 import { registerAs } from '@nestjs/config';
-import { IsEnum, IsInt, IsOptional, IsString, Max, Min } from 'class-validator';
+import {
+  IsEnum,
+  IsInt,
+  IsOptional,
+  IsString,
+  Matches,
+  Max,
+  Min,
+} from 'class-validator';
 
 export enum Environment {
   Development = 'development',
@@ -21,7 +29,11 @@ class AppEnv {
 
   @IsOptional()
   @IsString()
-  CORS_ORIGINS: string = '*';
+  @Matches(/^[^*]*$/, {
+    message:
+      'CORS_ORIGINS cannot contain * because auth uses cookies; list the frontend origins',
+  })
+  CORS_ORIGINS: string = 'http://localhost:5173';
 }
 
 export const appConfig = registerAs('app', () => {
@@ -34,6 +46,6 @@ export const appConfig = registerAs('app', () => {
     env: env.NODE_ENV,
     isProduction: env.NODE_ENV === Environment.Production,
     port: env.PORT,
-    corsOrigins: origins.includes('*') ? '*' : origins,
+    corsOrigins: origins,
   };
 });

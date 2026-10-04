@@ -22,7 +22,7 @@ describe('config namespaces', () => {
         env: 'development',
         isProduction: false,
         port: 3000,
-        corsOrigins: '*',
+        corsOrigins: ['http://localhost:5173'],
       });
     });
 
@@ -38,6 +38,11 @@ describe('config namespaces', () => {
         port: 8080,
         corsOrigins: ['https://a.dev', 'https://b.dev'],
       });
+    });
+
+    it('rejects a wildcard CORS origin', () => {
+      process.env = { CORS_ORIGINS: '*' };
+      expect(() => appConfig()).toThrow(/CORS_ORIGINS cannot contain \*/);
     });
 
     it('rejects an invalid NODE_ENV', () => {

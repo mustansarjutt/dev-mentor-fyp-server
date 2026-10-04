@@ -9,3 +9,5 @@ export enum OtpPurpose {
   Register = 'register',
   ResetPassword = 'reset-password',
 }
+
+export const ACCESS_TOKEN_COOKIE = 'access_token';

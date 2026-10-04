@@ -4,6 +4,7 @@ import { ConfigModule, type ConfigType } from '@nestjs/config';
 import { APP_GUARD } from '@nestjs/core';
 import { JwtModule } from '@nestjs/jwt';
 import { authConfig } from './auth.config';
+import { AuthCookieService } from './auth-cookie.service';
 import { AuthController } from './auth.controller';
 import { AuthService } from './auth.service';
 import { JwtAuthGuard } from './guards';
@@ -19,11 +20,13 @@ import { OtpService } from './otp.service';
         signOptions: { expiresIn: config.jwtExpiresInSeconds },
       }),
     }),
+    ConfigModule.forFeature(authConfig),
     MailerModule,
   ],
   controllers: [AuthController],
   providers: [
     AuthService,
+    AuthCookieService,
     OtpService,
     { provide: APP_GUARD, useClass: JwtAuthGuard },
   ],

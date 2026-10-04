@@ -7,6 +7,7 @@ import {
 import { Reflector } from '@nestjs/core';
 import { JwtService } from '@nestjs/jwt';
 import { Test } from '@nestjs/testing';
+import { ACCESS_TOKEN_COOKIE } from '../auth.constants';
 import { JwtAuthGuard } from './jwt-auth.guard';
 
 describe('JwtAuthGuard', () => {
@@ -39,9 +40,10 @@ describe('JwtAuthGuard', () => {
     guard = moduleRef.get(JwtAuthGuard);
   });
 
-  function contextWith(authorization?: string) {
-    const request: { headers: object; user?: unknown } = {
-      headers: authorization ? { authorization } : {},
+  function contextWith(token?: string, headers: object = {}) {
+    const request: { cookies: object; headers: object; user?: unknown } = {
+      cookies: token === undefined ? {} : { [ACCESS_TOKEN_COOKIE]: token },
+      headers,
     };
     const context = {
       getHandler: () => undefined,
@@ -61,9 +63,9 @@ describe('JwtAuthGuard', () => {
     expect(prisma.user.findUnique).not.toHaveBeenCalled();
   });
 
-  it('attaches the user for a valid bearer token', async () => {
+  it('attaches the user for a valid token cookie', async () => {
     prisma.user.findUnique.mockResolvedValue(user);
-    const { context, request } = contextWith(`Bearer ${signFor('u1')}`);
+    const { context, request } = contextWith(signFor('u1'));
 
     await expect(guard.canActivate(context)).resolves.toBe(true);
     expect(prisma.user.findUnique).toHaveBeenCalledWith({
@@ -74,13 +76,23 @@ describe('JwtAuthGuard', () => {
   });
 
   it.each([
-    ['no header', undefined],
-    ['a non-bearer scheme', `Basic ${signFor('u1')}`],
-    ['an empty bearer token', 'Bearer '],
-  ])('rejects a request with %s', async (_case, header) => {
-    await expect(
-      guard.canActivate(contextWith(header).context),
-    ).rejects.toThrow('Missing access token');
+    ['no cookie', undefined],
+    ['an empty cookie', ''],
+  ])('rejects a request with %s', async (_case, token) => {
+    await expect(guard.canActivate(contextWith(token).context)).rejects.toThrow(
+      'Missing access token',
+    );
+  });
+
+  it('ignores a bearer token in the Authorization header', async () => {
+    const { context } = contextWith(undefined, {
+      authorization: `Bearer ${signFor('u1')}`,
+    });
+
+    await expect(guard.canActivate(context)).rejects.toThrow(
+      'Missing access token',
+    );
+    expect(prisma.user.findUnique).not.toHaveBeenCalled();
   });
 
   it.each([
@@ -92,7 +104,7 @@ describe('JwtAuthGuard', () => {
     ['an expired token', () => signFor('u1', { expiresIn: -10 })],
   ])('rejects %s', async (_case, token) => {
     await expect(
-      guard.canActivate(contextWith(`Bearer ${token()}`).context),
+      guard.canActivate(contextWith(token()).context),
     ).rejects.toThrow(UnauthorizedException);
     expect(prisma.user.findUnique).not.toHaveBeenCalled();
   });
@@ -101,7 +113,7 @@ describe('JwtAuthGuard', () => {
     prisma.user.findUnique.mockResolvedValue(null);
 
     await expect(
-      guard.canActivate(contextWith(`Bearer ${signFor('gone')}`).context),
+      guard.canActivate(contextWith(signFor('gone')).context),
     ).rejects.toThrow(UnauthorizedException);
   });
 
@@ -112,7 +124,7 @@ describe('JwtAuthGuard', () => {
     });
 
     await expect(
-      guard.canActivate(contextWith(`Bearer ${signFor('u1')}`).context),
+      guard.canActivate(contextWith(signFor('u1')).context),
     ).rejects.toThrow(ForbiddenException);
   });
 });

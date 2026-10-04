@@ -8,6 +8,7 @@ import {
 } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { JwtService } from '@nestjs/jwt';
+import { ACCESS_TOKEN_COOKIE } from '../auth.constants';
 import type { AuthenticatedRequest, JwtPayload } from '../auth.types';
 import { IS_PUBLIC_KEY } from '../decorators';
 
@@ -29,7 +30,7 @@ export class JwtAuthGuard implements CanActivate {
     if (isPublic) return true;
 
     const request = context.switchToHttp().getRequest<AuthenticatedRequest>();
-    const token = this.extractBearerToken(request);
+    const token = this.extractToken(request);
     if (!token) {
       throw new UnauthorizedException('Missing access token');
     }
@@ -56,8 +57,8 @@ export class JwtAuthGuard implements CanActivate {
     return true;
   }
 
-  private extractBearerToken(request: AuthenticatedRequest): string | null {
-    const [scheme, token] = request.headers.authorization?.split(' ') ?? [];
-    return scheme === 'Bearer' && token ? token : null;
+  private extractToken(request: AuthenticatedRequest): string | null {
+    const token: unknown = request.cookies?.[ACCESS_TOKEN_COOKIE];
+    return typeof token === 'string' && token ? token : null;
   }
 }
