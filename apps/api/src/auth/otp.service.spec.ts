@@ -1,5 +1,4 @@
 import { RedisService } from '@app/redis';
-import { BadRequestException } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import {
   OTP_MAX_ATTEMPTS,
@@ -90,14 +89,6 @@ describe('OtpService', () => {
     await expect(service.verify(purpose, email, otp)).rejects.toThrow(
       'Invalid or expired OTP',
     );
-  });
-
-  it('keeps purposes separate', async () => {
-    const otp = (await service.issue(OtpPurpose.Register, email, {}))!;
-
-    await expect(
-      service.verify(OtpPurpose.ResetPassword, email, otp),
-    ).rejects.toThrow(BadRequestException);
   });
 
   it('rejects a wrong code without consuming the real one', async () => {

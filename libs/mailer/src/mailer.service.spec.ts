@@ -57,18 +57,6 @@ describe('MailerService', () => {
     expect(lastMail().text).toContain('482913');
   });
 
-  it('sends the password reset OTP email', async () => {
-    await service.sendPasswordResetOtpEmail('user@test.com', {
-      otp: '051234',
-      expiresInMinutes: 10,
-    });
-
-    expect(lastMail().subject).toBe('Your Dev Mentor password reset code');
-    expect(lastMail().html).toContain('051234');
-    expect(lastMail().html).toContain('Hi there,');
-    expect(lastMail().text).toContain('051234');
-  });
-
   it('sends the forgot password email with the reset link', async () => {
     const resetUrl = 'https://devmentor.test/reset?token=abc&id=1';
 

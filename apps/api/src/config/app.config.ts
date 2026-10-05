@@ -5,6 +5,7 @@ import {
   IsInt,
   IsOptional,
   IsString,
+  IsUrl,
   Matches,
   Max,
   Min,
@@ -33,7 +34,11 @@ class AppEnv {
     message:
       'CORS_ORIGINS cannot contain * because auth uses cookies; list the frontend origins',
   })
-  CORS_ORIGINS: string = 'http://localhost:5173';
+  CORS_ORIGINS: string = 'http://localhost:3000';
+
+  @IsOptional()
+  @IsUrl({ require_tld: false, require_protocol: true })
+  FRONTEND_URL: string = 'http://localhost:3000';
 }
 
 export const appConfig = registerAs('app', () => {
@@ -47,5 +52,6 @@ export const appConfig = registerAs('app', () => {
     isProduction: env.NODE_ENV === Environment.Production,
     port: env.PORT,
     corsOrigins: origins,
+    frontendUrl: env.FRONTEND_URL.replace(/\/+$/, ''),
   };
 });

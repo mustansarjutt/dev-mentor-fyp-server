@@ -13,7 +13,6 @@ import type { MailTransport } from './mailer.provider';
 import {
   forgotPasswordTemplate,
   otpTemplate,
-  passwordResetOtpTemplate,
   welcomeTemplate,
   type ForgotPasswordEmailData,
   type OtpEmailData,
@@ -50,10 +49,6 @@ export class MailerService implements OnModuleInit, OnModuleDestroy {
 
   sendOtpEmail(to: string, data: OtpEmailData): Promise<void> {
     return this.sendTemplate(to, otpTemplate(this.context, data));
-  }
-
-  sendPasswordResetOtpEmail(to: string, data: OtpEmailData): Promise<void> {
-    return this.sendTemplate(to, passwordResetOtpTemplate(this.context, data));
   }
 
   sendForgotPasswordEmail(

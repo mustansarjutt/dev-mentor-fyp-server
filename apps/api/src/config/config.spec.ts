@@ -22,7 +22,8 @@ describe('config namespaces', () => {
         env: 'development',
         isProduction: false,
         port: 3000,
-        corsOrigins: ['http://localhost:5173'],
+        corsOrigins: ['http://localhost:3000'],
+        frontendUrl: 'http://localhost:3000',
       });
     });
 
@@ -38,6 +39,16 @@ describe('config namespaces', () => {
         port: 8080,
         corsOrigins: ['https://a.dev', 'https://b.dev'],
       });
+    });
+
+    it('strips the trailing slash from FRONTEND_URL', () => {
+      process.env = { FRONTEND_URL: 'https://devmentor.app/' };
+      expect(appConfig().frontendUrl).toBe('https://devmentor.app');
+    });
+
+    it('rejects a FRONTEND_URL without a protocol', () => {
+      process.env = { FRONTEND_URL: 'devmentor.app' };
+      expect(() => appConfig()).toThrow(/FRONTEND_URL/);
     });
 
     it('rejects a wildcard CORS origin', () => {

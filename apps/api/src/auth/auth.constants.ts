@@ -7,7 +7,11 @@ export const OTP_RESEND_COOLDOWN_SECONDS = 60;
 
 export enum OtpPurpose {
   Register = 'register',
-  ResetPassword = 'reset-password',
 }
+
+export const PASSWORD_RESET_TOKEN_BYTES = 32;
+export const PASSWORD_RESET_TTL_SECONDS = 15 * 60;
+export const PASSWORD_RESET_COOLDOWN_SECONDS = 60;
+export const PASSWORD_RESET_PATH = '/reset-password';
 
 export const ACCESS_TOKEN_COOKIE = 'access_token';

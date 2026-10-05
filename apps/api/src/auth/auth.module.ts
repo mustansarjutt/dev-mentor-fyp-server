@@ -9,6 +9,7 @@ import { AuthController } from './auth.controller';
 import { AuthService } from './auth.service';
 import { JwtAuthGuard } from './guards';
 import { OtpService } from './otp.service';
+import { PasswordResetService } from './password-reset.service';
 
 @Module({
   imports: [
@@ -28,6 +29,7 @@ import { OtpService } from './otp.service';
     AuthService,
     AuthCookieService,
     OtpService,
+    PasswordResetService,
     { provide: APP_GUARD, useClass: JwtAuthGuard },
   ],
 })

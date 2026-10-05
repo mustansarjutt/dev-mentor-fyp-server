@@ -6,16 +6,21 @@ import {
   ForbiddenException,
   HttpException,
   HttpStatus,
+  Inject,
   Injectable,
   Logger,
   UnauthorizedException,
 } from '@nestjs/common';
+import type { ConfigType } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
 import * as bcrypt from 'bcrypt';
+import { appConfig } from '../config';
 import {
   BCRYPT_SALT_ROUNDS,
   OTP_TTL_SECONDS,
   OtpPurpose,
+  PASSWORD_RESET_PATH,
+  PASSWORD_RESET_TTL_SECONDS,
 } from './auth.constants';
 import {
   ChangePasswordDto,
@@ -28,21 +33,19 @@ import {
 import { authUserSelect } from './auth.select';
 import type { JwtPayload } from './auth.types';
 import { OtpService } from './otp.service';
+import { PasswordResetService } from './password-reset.service';
 
 type PendingRegistration = Omit<RegisterDto, 'password'> & {
   passwordHash: string;
 };
 
-interface PasswordResetPayload {
-  userId: string;
-}
-
 const OTP_TTL_MINUTES = OTP_TTL_SECONDS / 60;
+const PASSWORD_RESET_TTL_MINUTES = PASSWORD_RESET_TTL_SECONDS / 60;
 
 const INVALID_CREDENTIALS_MESSAGE = 'Invalid email or password';
 
 const FORGOT_PASSWORD_MESSAGE =
-  'If an account exists for this email, a password reset OTP has been sent';
+  'If an account exists for this email, a password reset link has been sent';
 
 @Injectable()
 export class AuthService {
@@ -56,8 +59,11 @@ export class AuthService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly otp: OtpService,
+    private readonly passwordReset: PasswordResetService,
     private readonly mailer: MailerService,
     private readonly jwt: JwtService,
+    @Inject(appConfig.KEY)
+    private readonly app: ConfigType<typeof appConfig>,
   ) {}
 
   async registerUser(dto: RegisterDto) {
@@ -151,30 +157,25 @@ export class AuthService {
 
     if (!user) return { message: FORGOT_PASSWORD_MESSAGE };
 
-    const payload: PasswordResetPayload = { userId: user.id };
-    const code = await this.otp.issue(OtpPurpose.ResetPassword, email, payload);
-    if (!code) return { message: FORGOT_PASSWORD_MESSAGE };
+    const token = await this.passwordReset.issue(user.id);
+    if (!token) return { message: FORGOT_PASSWORD_MESSAGE };
 
     try {
-      await this.mailer.sendPasswordResetOtpEmail(email, {
-        otp: code,
-        expiresInMinutes: OTP_TTL_MINUTES,
+      await this.mailer.sendForgotPasswordEmail(email, {
+        resetUrl: this.buildPasswordResetUrl(token),
+        expiresInMinutes: PASSWORD_RESET_TTL_MINUTES,
         name: user.firstName,
       });
     } catch (error) {
-      await this.otp.revoke(OtpPurpose.ResetPassword, email);
+      await this.passwordReset.revoke(user.id);
       throw error;
     }
 
     return { message: FORGOT_PASSWORD_MESSAGE };
   }
 
-  async resetPassword({ email, otp, newPassword }: ResetPasswordDto) {
-    const { userId } = await this.otp.verify<PasswordResetPayload>(
-      OtpPurpose.ResetPassword,
-      email,
-      otp,
-    );
+  async resetPassword({ token, newPassword }: ResetPasswordDto) {
+    const userId = await this.passwordReset.consume(token);
 
     await this.prisma.user.update({
       where: { id: userId },
@@ -207,6 +208,12 @@ export class AuthService {
     });
 
     return { message: 'Password has been changed' };
+  }
+
+  private buildPasswordResetUrl(token: string) {
+    const url = new URL(`${this.app.frontendUrl}${PASSWORD_RESET_PATH}`);
+    url.searchParams.set('token', token);
+    return url.toString();
   }
 
   private signAccessToken(user: Pick<User, 'id' | 'email' | 'role'>) {

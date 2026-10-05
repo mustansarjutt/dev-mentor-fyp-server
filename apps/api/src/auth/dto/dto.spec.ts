@@ -2,6 +2,7 @@ import { plainToInstance } from 'class-transformer';
 import { validateSync } from 'class-validator';
 import { RegisterDto } from './register.dto';
 import { ResetPasswordDto } from './reset-password.dto';
+import { VerifyOtpDto } from './verify-otp.dto';
 
 function errorsFor<T extends object>(cls: new () => T, plain: object) {
   const errors = validateSync(plainToInstance(cls, plain));
@@ -38,8 +39,7 @@ describe('auth DTOs', () => {
     ).toHaveProperty('password');
     expect(
       errorsFor(ResetPasswordDto, {
-        email: 'ali@test.com',
-        otp: '123456',
+        token: 'reset-token',
         newPassword: password,
       }),
     ).toHaveProperty('newPassword');
@@ -52,14 +52,28 @@ describe('auth DTOs', () => {
   });
 
   it('requires the OTP to be exactly 6 digits', () => {
-    const base = { email: 'ali@test.com', newPassword: 'Secret#123' };
+    const email = 'ali@test.com';
 
+    expect(errorsFor(VerifyOtpDto, { email, otp: '12345' })).toHaveProperty(
+      'otp',
+    );
+    expect(errorsFor(VerifyOtpDto, { email, otp: '12345a' })).toHaveProperty(
+      'otp',
+    );
+    expect(errorsFor(VerifyOtpDto, { email, otp: '012345' })).toEqual({});
+  });
+
+  it('requires a reset token', () => {
+    const newPassword = 'Secret#123';
+
+    expect(errorsFor(ResetPasswordDto, { newPassword })).toHaveProperty(
+      'token',
+    );
     expect(
-      errorsFor(ResetPasswordDto, { ...base, otp: '12345' }),
-    ).toHaveProperty('otp');
+      errorsFor(ResetPasswordDto, { token: '', newPassword }),
+    ).toHaveProperty('token');
     expect(
-      errorsFor(ResetPasswordDto, { ...base, otp: '12345a' }),
-    ).toHaveProperty('otp');
-    expect(errorsFor(ResetPasswordDto, { ...base, otp: '012345' })).toEqual({});
+      errorsFor(ResetPasswordDto, { token: 'reset-token', newPassword }),
+    ).toEqual({});
   });
 });

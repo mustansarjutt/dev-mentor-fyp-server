@@ -10,11 +10,13 @@ import {
 import { JwtService } from '@nestjs/jwt';
 import { Test } from '@nestjs/testing';
 import * as bcrypt from 'bcrypt';
+import { appConfig } from '../config';
 import { OtpPurpose } from './auth.constants';
 import { authUserSelect } from './auth.select';
 import { AuthService } from './auth.service';
 import { RegisterDto } from './dto';
 import { OtpService } from './otp.service';
+import { PasswordResetService } from './password-reset.service';
 
 describe('AuthService', () => {
   let service: AuthService;
@@ -38,9 +40,14 @@ describe('AuthService', () => {
     verify: jest.fn(),
     revoke: jest.fn(),
   };
+  const passwordReset = {
+    issue: jest.fn<Promise<string | null>, [string]>(),
+    consume: jest.fn<Promise<string>, [string]>(),
+    revoke: jest.fn(),
+  };
   const mailer = {
     sendOtpEmail: jest.fn(),
-    sendPasswordResetOtpEmail: jest.fn(),
+    sendForgotPasswordEmail: jest.fn(),
     sendWelcomeEmail: jest.fn(),
   };
   const jwt = { signAsync: jest.fn() };
@@ -62,8 +69,13 @@ describe('AuthService', () => {
         AuthService,
         { provide: PrismaService, useValue: prisma },
         { provide: OtpService, useValue: otp },
+        { provide: PasswordResetService, useValue: passwordReset },
         { provide: MailerService, useValue: mailer },
         { provide: JwtService, useValue: jwt },
+        {
+          provide: appConfig.KEY,
+          useValue: { frontendUrl: 'https://devmentor.test' },
+        },
       ],
     }).compile();
 
@@ -285,20 +297,20 @@ describe('AuthService', () => {
   });
 
   describe('forgotPassword', () => {
-    it('emails a reset OTP to an existing user', async () => {
+    it('emails a reset link to an existing user', async () => {
       prisma.user.findUnique.mockResolvedValue({ id: 'u1', firstName: 'Ali' });
-      otp.issue.mockResolvedValue('654321');
+      passwordReset.issue.mockResolvedValue('reset-token');
 
       await service.forgotPassword({ email: 'ali@test.com' });
 
-      expect(otp.issue).toHaveBeenCalledWith(
-        OtpPurpose.ResetPassword,
+      expect(passwordReset.issue).toHaveBeenCalledWith('u1');
+      expect(mailer.sendForgotPasswordEmail).toHaveBeenCalledWith(
         'ali@test.com',
-        { userId: 'u1' },
-      );
-      expect(mailer.sendPasswordResetOtpEmail).toHaveBeenCalledWith(
-        'ali@test.com',
-        { otp: '654321', expiresInMinutes: 10, name: 'Ali' },
+        {
+          resetUrl: 'https://devmentor.test/reset-password?token=reset-token',
+          expiresInMinutes: 15,
+          name: 'Ali',
+        },
       );
     });
 
@@ -307,7 +319,7 @@ describe('AuthService', () => {
         id: 'u1',
         firstName: 'A',
       });
-      otp.issue.mockResolvedValue('654321');
+      passwordReset.issue.mockResolvedValue('reset-token');
       const known = await service.forgotPassword({ email: 'ali@test.com' });
 
       jest.clearAllMocks();
@@ -315,26 +327,41 @@ describe('AuthService', () => {
       const unknown = await service.forgotPassword({ email: 'x@test.com' });
 
       expect(unknown).toEqual(known);
-      expect(otp.issue).not.toHaveBeenCalled();
-      expect(mailer.sendPasswordResetOtpEmail).not.toHaveBeenCalled();
+      expect(passwordReset.issue).not.toHaveBeenCalled();
+      expect(mailer.sendForgotPasswordEmail).not.toHaveBeenCalled();
+    });
+
+    it('does not send another email while the cooldown is active', async () => {
+      prisma.user.findUnique.mockResolvedValue({ id: 'u1', firstName: 'Ali' });
+      passwordReset.issue.mockResolvedValue(null);
+
+      await service.forgotPassword({ email: 'ali@test.com' });
+
+      expect(mailer.sendForgotPasswordEmail).not.toHaveBeenCalled();
+    });
+
+    it('revokes the reset link when the email cannot be sent', async () => {
+      prisma.user.findUnique.mockResolvedValue({ id: 'u1', firstName: 'Ali' });
+      passwordReset.issue.mockResolvedValue('reset-token');
+      mailer.sendForgotPasswordEmail.mockRejectedValue(new Error('SMTP down'));
+
+      await expect(
+        service.forgotPassword({ email: 'ali@test.com' }),
+      ).rejects.toThrow('SMTP down');
+      expect(passwordReset.revoke).toHaveBeenCalledWith('u1');
     });
   });
 
   describe('resetPassword', () => {
-    it('stores a bcrypt hash of the new password after verifying the OTP', async () => {
-      otp.verify.mockResolvedValue({ userId: 'u1' });
+    it('stores a bcrypt hash of the new password after consuming the token', async () => {
+      passwordReset.consume.mockResolvedValue('u1');
 
       await service.resetPassword({
-        email: 'ali@test.com',
-        otp: '654321',
+        token: 'reset-token',
         newPassword: 'NewSecret#1',
       });
 
-      expect(otp.verify).toHaveBeenCalledWith(
-        OtpPurpose.ResetPassword,
-        'ali@test.com',
-        '654321',
-      );
+      expect(passwordReset.consume).toHaveBeenCalledWith('reset-token');
       const { where, data } = prisma.user.update.mock.calls[0][0];
       expect(where).toEqual({ id: 'u1' });
       await expect(bcrypt.compare('NewSecret#1', data.password)).resolves.toBe(
@@ -342,13 +369,12 @@ describe('AuthService', () => {
       );
     });
 
-    it('does not change the password when the OTP is invalid', async () => {
-      otp.verify.mockRejectedValue(new BadRequestException());
+    it('does not change the password when the token is invalid', async () => {
+      passwordReset.consume.mockRejectedValue(new BadRequestException());
 
       await expect(
         service.resetPassword({
-          email: 'ali@test.com',
-          otp: '000000',
+          token: 'bad-token',
           newPassword: 'NewSecret#1',
         }),
       ).rejects.toThrow(BadRequestException);

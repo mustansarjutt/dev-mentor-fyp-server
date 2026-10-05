@@ -1,7 +1,11 @@
+import { IsNotEmpty, IsString } from 'class-validator';
 import { IsPassword } from './is-password.decorator';
-import { VerifyOtpDto } from './verify-otp.dto';
 
-export class ResetPasswordDto extends VerifyOtpDto {
+export class ResetPasswordDto {
+  @IsString()
+  @IsNotEmpty()
+  token: string;
+
   @IsPassword()
   newPassword: string;
 }
