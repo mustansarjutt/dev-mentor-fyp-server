@@ -95,6 +95,7 @@ export class AdminService {
     }
 
     const { password: passwordHash, ...admin } = found;
+
     if (!(await bcrypt.compare(password, passwordHash))) {
       throw new UnauthorizedException(INVALID_CREDENTIALS_MESSAGE);
     }
