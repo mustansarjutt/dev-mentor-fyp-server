@@ -5,12 +5,19 @@ import {
   SnippetStatus,
   TagSource,
 } from '@app/prisma';
-import { BadRequestException, ConflictException } from '@nestjs/common';
+import { BadRequestException } from '@nestjs/common';
 import { CodeSnippetService } from './code-snippet.service';
 import { CreateCodeSnippetDto } from './dto/create-code-snippet.dto';
 
 describe('CodeSnippetService', () => {
+  const tagIds = [
+    'c1f04ee2-d720-48b5-9cc2-b7584fcad401',
+    'c1f04ee2-d720-48b5-9cc2-b7584fcad402',
+  ];
   const prisma = {
+    tag: {
+      findMany: jest.fn<Promise<{ id: string }[]>, [Prisma.TagFindManyArgs]>(),
+    },
     codeSnippet: {
       create: jest.fn<Promise<unknown>, [Prisma.CodeSnippetCreateArgs]>(),
     },
@@ -21,32 +28,34 @@ describe('CodeSnippetService', () => {
     language: Language.TYPESCRIPT,
     code: '  const values = [1, 1];\n',
     description: 'Review this implementation',
-    status: SnippetStatus.DRAFT,
-    tags: ['react'],
+    tagIds,
   };
+  const tags = [
+    { id: tagIds[0], name: 'React', slug: 'react' },
+    { id: tagIds[1], name: 'Async/Await', slug: 'async-await' },
+  ];
   const savedSnippet = {
     id: 's1',
-    ...dto,
+    title: dto.title,
+    language: dto.language,
+    code: dto.code,
+    description: dto.description,
     authorId: 'u1',
-    submittedAt: null,
-    tags: [
-      {
-        source: TagSource.USER,
-        tag: { id: 't1', name: 'react', slug: 'react' },
-      },
-    ],
+    status: SnippetStatus.PENDING_AI,
+    submittedAt: new Date('2026-10-27T10:00:00Z'),
+    tags: tags.map((tag) => ({ source: TagSource.USER, tag })),
   };
 
-  function uniqueConflict() {
-    return new Prisma.PrismaClientKnownRequestError('Tag already exists', {
-      code: 'P2002',
+  function databaseError(code: string) {
+    return new Prisma.PrismaClientKnownRequestError('Database error', {
+      code,
       clientVersion: 'test',
-      meta: { target: ['slug'] },
     });
   }
 
   beforeEach(() => {
-    prisma.codeSnippet.create.mockReset();
+    jest.resetAllMocks();
+    prisma.tag.findMany.mockResolvedValue(tagIds.map((id) => ({ id })));
     prisma.codeSnippet.create.mockResolvedValue(savedSnippet);
   });
 
@@ -54,167 +63,119 @@ describe('CodeSnippetService', () => {
     jest.useRealTimers();
   });
 
-  it('uses the authenticated author, preserves code, and returns flattened tags', async () => {
+  it('uses the authenticated author and server-controlled submission state', async () => {
+    const now = new Date('2026-10-27T10:00:00Z');
+    jest.useFakeTimers({ now });
+
     const result = await service.createCodeSnippet('u1', {
       ...dto,
-      ...{ authorId: 'another-user', assignedMentorId: 'another-user' },
+      ...{
+        authorId: 'another-user',
+        assignedMentorId: 'another-user',
+        status: SnippetStatus.COMPLETED,
+        submittedAt: new Date(0),
+      },
     });
 
     const { data } = prisma.codeSnippet.create.mock.calls[0][0];
     expect(data).toMatchObject({
       authorId: 'u1',
       code: dto.code,
-      status: SnippetStatus.DRAFT,
-      submittedAt: null,
+      status: SnippetStatus.PENDING_AI,
+      submittedAt: now,
     });
     expect(data).not.toHaveProperty('assignedMentorId');
+    expect(data).not.toHaveProperty('tagIds');
     expect(result.snippet).toMatchObject({
       id: 's1',
-      tags: [
-        { id: 't1', name: 'react', slug: 'react', source: TagSource.USER },
-      ],
+      tags: tags.map((tag) => ({ ...tag, source: TagSource.USER })),
     });
   });
 
-  it.each([undefined, [], null, ''])(
-    'allows absent tags (%p)',
-    async (tags) => {
-      prisma.codeSnippet.create.mockResolvedValue({
-        ...savedSnippet,
-        tags: [],
-      });
-      const input = Object.assign(new CreateCodeSnippetDto(), dto, { tags });
+  it('checks the selected IDs in one query and only connects existing tags', async () => {
+    await service.createCodeSnippet('u1', dto);
 
-      const result = await service.createCodeSnippet('u1', input);
-
-      expect(prisma.codeSnippet.create.mock.calls[0][0].data.tags).toEqual({
-        create: [],
-      });
-      expect(result.snippet.tags).toEqual([]);
-    },
-  );
-
-  it('normalizes and deduplicates tag identities before creating USER links', async () => {
-    await service.createCodeSnippet('u1', {
-      ...dto,
-      tags: [' React ', 'react', 'Data   Structures', 'data-structures'],
+    expect(prisma.tag.findMany).toHaveBeenCalledTimes(1);
+    expect(prisma.tag.findMany).toHaveBeenCalledWith({
+      where: { id: { in: tagIds } },
+      select: { id: true },
     });
-
     expect(prisma.codeSnippet.create.mock.calls[0][0].data.tags).toEqual({
-      create: [
-        {
-          source: TagSource.USER,
-          tag: {
-            connectOrCreate: {
-              where: { slug: 'react' },
-              create: { name: 'react', slug: 'react' },
-            },
-          },
-        },
-        {
-          source: TagSource.USER,
-          tag: {
-            connectOrCreate: {
-              where: { slug: 'data-structures' },
-              create: { name: 'data structures', slug: 'data-structures' },
-            },
-          },
-        },
-      ],
-    });
-  });
-
-  it('keeps punctuation-sensitive language tags distinct', async () => {
-    await service.createCodeSnippet('u1', { ...dto, tags: ['C', 'C++', 'C#'] });
-
-    expect(prisma.codeSnippet.create.mock.calls[0][0].data.tags).toMatchObject({
-      create: ['c', 'c++', 'c#'].map((slug) => ({
-        tag: { connectOrCreate: { where: { slug } } },
+      create: tagIds.map((id) => ({
+        source: TagSource.USER,
+        tag: { connect: { id } },
       })),
     });
   });
 
-  it('sets submittedAt when creating a snippet pending AI review', async () => {
-    const now = new Date('2026-10-26T10:00:00Z');
-    jest.useFakeTimers({ now });
+  it('accepts an empty selection without querying tags', async () => {
+    prisma.codeSnippet.create.mockResolvedValue({ ...savedSnippet, tags: [] });
 
-    await service.createCodeSnippet('u1', {
+    const result = await service.createCodeSnippet('u1', {
       ...dto,
-      status: SnippetStatus.PENDING_AI,
+      tagIds: [],
     });
 
-    expect(prisma.codeSnippet.create.mock.calls[0][0].data).toMatchObject({
-      status: SnippetStatus.PENDING_AI,
-      submittedAt: now,
+    expect(prisma.tag.findMany).not.toHaveBeenCalled();
+    expect(prisma.codeSnippet.create.mock.calls[0][0].data.tags).toEqual({
+      create: [],
     });
+    expect(result.snippet.tags).toEqual([]);
   });
 
-  it.each([
-    SnippetStatus.AWAITING_MENTOR,
-    SnippetStatus.UNDER_REVIEW,
-    SnippetStatus.COMPLETED,
-    SnippetStatus.REJECTED,
-  ])('rejects creating a snippet in the %s state', async (status) => {
-    await expect(
-      service.createCodeSnippet('u1', { ...dto, status }),
-    ).rejects.toThrow(BadRequestException);
-    expect(prisma.codeSnippet.create).not.toHaveBeenCalled();
-  });
+  it.each([{ existingTags: [] }, { existingTags: [{ id: tagIds[0] }] }])(
+    'rejects missing selected tags before creating a snippet (%p)',
+    async ({ existingTags }) => {
+      prisma.tag.findMany.mockResolvedValue(existingTags);
 
-  it.each([
-    { tags: 'react' },
-    { tags: [42] },
-    { tags: ['   '] },
-    { tags: ['a'.repeat(41)] },
-    { tags: ['a', 'b', 'c', 'd', 'e', 'f'] },
-    { tags: ['\u0130'.repeat(40)] },
-  ])(
-    'rejects invalid normalized tags before writing (%p)',
-    async ({ tags }) => {
-      const input = Object.assign(new CreateCodeSnippetDto(), dto, { tags });
-
-      await expect(service.createCodeSnippet('u1', input)).rejects.toThrow(
+      await expect(service.createCodeSnippet('u1', dto)).rejects.toThrow(
         BadRequestException,
       );
       expect(prisma.codeSnippet.create).not.toHaveBeenCalled();
     },
   );
 
-  it('retries tag creation conflicts and returns the successful result', async () => {
-    prisma.codeSnippet.create
-      .mockRejectedValueOnce(uniqueConflict())
-      .mockRejectedValueOnce(uniqueConflict());
+  it('accepts tag lookup results in a different order', async () => {
+    prisma.tag.findMany.mockResolvedValue(
+      [...tagIds].reverse().map((id) => ({ id })),
+    );
 
     await expect(service.createCodeSnippet('u1', dto)).resolves.toMatchObject({
       snippet: { id: 's1' },
     });
-    expect(prisma.codeSnippet.create).toHaveBeenCalledTimes(3);
   });
 
-  it('stops retrying after three conflicts', async () => {
-    prisma.codeSnippet.create.mockRejectedValue(uniqueConflict());
+  it.each(['P2025', 'P2018'])(
+    'returns a validation error if a selected tag disappears during creation (%s)',
+    async (code) => {
+      prisma.codeSnippet.create.mockRejectedValue(databaseError(code));
 
-    await expect(service.createCodeSnippet('u1', dto)).rejects.toThrow(
-      ConflictException,
-    );
-    expect(prisma.codeSnippet.create).toHaveBeenCalledTimes(3);
-  });
+      await expect(service.createCodeSnippet('u1', dto)).rejects.toThrow(
+        'One or more selected tags no longer exist',
+      );
+      expect(prisma.codeSnippet.create).toHaveBeenCalledTimes(1);
+    },
+  );
 
-  it('propagates unrelated database errors without retrying', async () => {
+  it('propagates lookup failures without creating a snippet', async () => {
     const error = new Error('Database unavailable');
-    prisma.codeSnippet.create.mockRejectedValue(error);
+    prisma.tag.findMany.mockRejectedValue(error);
 
     await expect(service.createCodeSnippet('u1', dto)).rejects.toBe(error);
-    expect(prisma.codeSnippet.create).toHaveBeenCalledTimes(1);
+    expect(prisma.codeSnippet.create).not.toHaveBeenCalled();
   });
 
-  it('does not treat unique failures on tagless snippets as tag conflicts', async () => {
-    const error = uniqueConflict();
-    prisma.codeSnippet.create.mockRejectedValue(error);
+  it.each([
+    new Error('Database unavailable'),
+    databaseError('P2002'),
+    databaseError('P2003'),
+  ])(
+    'propagates unrelated write failures without retrying (%p)',
+    async (error) => {
+      prisma.codeSnippet.create.mockRejectedValue(error);
 
-    await expect(
-      service.createCodeSnippet('u1', { ...dto, tags: [] }),
-    ).rejects.toBe(error);
-    expect(prisma.codeSnippet.create).toHaveBeenCalledTimes(1);
-  });
+      await expect(service.createCodeSnippet('u1', dto)).rejects.toBe(error);
+      expect(prisma.codeSnippet.create).toHaveBeenCalledTimes(1);
+    },
+  );
 });

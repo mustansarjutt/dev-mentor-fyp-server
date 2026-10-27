@@ -39,7 +39,7 @@ class MailerEnv {
 
   @IsOptional()
   @IsUrl({ require_tld: false })
-  MAIL_APP_URL?: string;
+  FRONTEND_URL?: string;
 }
 
 export const mailerConfig = registerAs('mailer', () => {
@@ -48,7 +48,6 @@ export const mailerConfig = registerAs('mailer', () => {
   return {
     host: env.MAIL_HOST,
     port: env.MAIL_PORT,
-    // Port 465 uses implicit TLS; every other port upgrades via STARTTLS.
     secure: env.MAIL_PORT === 465,
     auth:
       env.MAIL_USER && env.MAIL_PASSWORD
@@ -56,6 +55,6 @@ export const mailerConfig = registerAs('mailer', () => {
         : undefined,
     from: env.MAIL_FROM,
     appName: env.MAIL_APP_NAME,
-    appUrl: env.MAIL_APP_URL || undefined,
+    appUrl: env.FRONTEND_URL || undefined,
   };
 });

@@ -7,18 +7,22 @@ import {
   IsEnum,
   IsNotEmpty,
   IsString,
+  IsUUID,
   MaxLength,
-  ValidateIf,
 } from 'class-validator';
 
 export class CreateCodeSnippetDto {
-  @Transform(({ value }) => value?.trim())
+  @Transform(({ value }: { value: unknown }) =>
+    typeof value === 'string' ? value.trim() : value,
+  )
   @IsString()
   @IsNotEmpty()
   @MaxLength(150)
   title: string;
 
-  @Transform(({ value }) => value?.trim()?.toUpperCase())
+  @Transform(({ value }: { value: unknown }) =>
+    typeof value === 'string' ? value.trim().toUpperCase() : value,
+  )
   @IsEnum(Language)
   language: Language;
 
@@ -27,34 +31,34 @@ export class CreateCodeSnippetDto {
   @MaxLength(2000)
   code: string;
 
-  @Transform(({ value }) => value?.trim())
+  @Transform(({ value }: { value: unknown }) =>
+    typeof value === 'string' ? value.trim() : value,
+  )
   @IsString()
   @IsNotEmpty()
   @MaxLength(500)
   description: string;
 
-  @ValidateIf((o) => o.tags !== undefined && o.tags !== null && o.tags !== '')
-  @Transform(({ value }) => {
-    if (Array.isArray(value))
-      return value.map((v) => (typeof v === 'string' ? v.trim() : v));
+  @Transform(({ obj }: { obj: { tagIds?: unknown } }) => {
+    // Preserve the input shape; implicit conversion can turn objects into arrays.
+    let value: unknown = obj.tagIds;
     if (typeof value === 'string') {
       try {
-        const parsed = JSON.parse(value);
-        return Array.isArray(parsed)
-          ? parsed.map((v) => (typeof v === 'string' ? v.trim() : v))
-          : value;
+        value = JSON.parse(value) as unknown;
       } catch {
         return value;
       }
     }
 
-    return value;
+    return Array.isArray(value)
+      ? value.map((id: unknown) =>
+          typeof id === 'string' ? id.trim().toLowerCase() : id,
+        )
+      : value;
   })
   @IsArray()
   @ArrayMaxSize(5)
   @ArrayUnique()
-  @IsString({ each: true })
-  @IsNotEmpty({ each: true })
-  @MaxLength(40, { each: true })
-  tags?: string[];
+  @IsUUID('4', { each: true })
+  tagIds: string[];
 }
