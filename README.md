@@ -12,6 +12,14 @@ apps/
       app.module.ts
       main.ts
     test/                 # e2e tests
+  admin-api/              # Admin HTTP API
+    src/
+      admin/              # Admin authentication, seeding, password and avatar routes
+      config/             # Admin-specific environment configuration
+      app.module.ts       # Root configuration, Prisma, Redis and admin module
+      main.ts
+    test/                 # Route tests with mocked Prisma, Redis and Cloudinary
+    tsconfig.app.json
 libs/
   common/                 # Shared utilities (@app/common), e.g. validateEnv()
   prisma/                 # PrismaModule/PrismaService + generated client (@app/prisma)
@@ -52,6 +60,59 @@ npm run start:dev
 | `prisma:generate`                  | Regenerate the Prisma client                    |
 | `prisma:migrate` / `prisma:deploy` | Create+apply migrations (dev) / apply (prod)    |
 | `prisma:studio`                    | Open Prisma Studio                              |
+
+## Admin API
+
+The admin app is registered as `admin-api` in `nest-cli.json` and inherits the root
+TypeScript options and shared library aliases. It uses the existing dependencies,
+ESLint, Prettier, and unit-test configuration.
+
+```bash
+npm run start:admin:dev    # Start in watch mode (default port 3001)
+npm run build:admin        # Build to dist/apps/admin-api
+npm run start:admin:prod   # Run the compiled admin app
+npm run typecheck:admin    # Type-check the admin app and its imports
+```
+
+Set `ADMIN_PORT` in the root `.env` to change the port. The main API remains the
+default Nest project and continues to use `PORT`. `start:admin:debug` uses inspector
+port 9230 so both apps can be debugged at once.
+
+The admin app uses its own `Admin` table, JWT secret, and `admin_access_token`
+HttpOnly cookie. Configure `ADMIN_JWT_SECRET` (at least 32 characters),
+`ADMIN_JWT_SECRET_EXPIRES_IN` (seconds; defaults to 900), and
+`ADMIN_CORS_ORIGINS` in `.env`. Database, Redis and Cloudinary settings use the
+existing shared libraries. Apply the migrations with `npm run prisma:deploy` and
+regenerate the client with `npm run prisma:generate` before starting the app.
+
+| Method | Route | Input / behavior |
+| --- | --- | --- |
+| POST | `/admin/seed` | `X-Seed-Key` header; creates the admin from environment values |
+| POST | `/admin/login` | JSON `{ email, password }`; sets the access-token cookie |
+| POST | `/admin/logout` | Blacklists the current access token in Redis, then clears the cookie |
+| PATCH | `/admin/change-password` | JSON `{ currentPassword, newPassword }` |
+| PUT | `/admin/avatar` | Multipart `avatar` file; JPEG, PNG or WebP, up to 5 MiB |
+| DELETE | `/admin/avatar` | Clears avatar fields and deletes the Cloudinary image |
+
+Only seed and login are public; all other routes require the admin cookie. Login
+returns `{ message, admin }`, with the access token in `Set-Cookie`, following the
+main API's pattern. There is no refresh token. Browser clients must include
+credentials. Password hashes and Cloudinary public IDs are omitted from responses.
+Each login gets a unique token ID. Logout revokes that login until its JWT expiry;
+other login sessions remain valid. All protected requests check the Redis blacklist.
+
+To enable seeding, set `ADMIN_SEED_KEY` (at least 32 characters),
+`ADMIN_SEED_FIRST_NAME`, `ADMIN_SEED_LAST_NAME`, `ADMIN_SEED_EMAIL`, and
+`ADMIN_SEED_PASSWORD`. Passwords require at least eight characters with uppercase,
+lowercase, a number and a symbol, and must fit within bcrypt's 72-byte limit.
+Seeding accepts no profile fields from the request body and creates no avatar.
+Repeating a seed for the same email returns 409 without overwriting the account.
+After seeding, remove the seed key and credentials and restart the app to disable
+the route. An unset or empty key disables it with 403.
+
+Run the admin route tests with `npm run test:e2e:admin -- --runInBand` and config
+tests with `npm test -- --runInBand apps/admin-api/src`. These tests mock external
+services and do not seed or modify a real database.
 
 ## Configuration
 

@@ -2,6 +2,7 @@ export const CLOUDINARY = Symbol('CLOUDINARY');
 
 export const CloudinaryFolder = {
   USERS: 'users',
+  ADMINS: 'admins',
   POSTS: 'posts',
 } as const;
 

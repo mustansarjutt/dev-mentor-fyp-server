@@ -7,6 +7,7 @@ import { AppService } from './app.service';
 import { AuthModule } from './auth';
 import { appConfig } from './config';
 import { UserModule } from './user';
+import { CodeSnippetModule } from './code-snippet/code-snippet.module';
 
 @Module({
   imports: [
@@ -19,6 +20,7 @@ import { UserModule } from './user';
     RedisModule,
     AuthModule,
     UserModule,
+    CodeSnippetModule,
   ],
   controllers: [AppController],
   providers: [AppService],

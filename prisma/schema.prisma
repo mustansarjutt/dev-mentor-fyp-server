@@ -90,8 +90,8 @@ model CodeSnippet {
   id          String        @id @default(uuid())
   title       String        @db.VarChar(150)
   language    Language
-  code        String
-  description String
+  code        String        @db.Text
+  description String        @db.Text
   status      SnippetStatus @default(DRAFT)
 
   authorId String
@@ -133,4 +133,21 @@ model SnippetTag {
 
   @@id([snippetId, tagId])
   @@index([tagId])
+}
+
+// admin
+
+model Admin {
+  id             String  @id @default(uuid())
+  firstName      String
+  lastName       String
+  email          String  @unique
+  password       String
+  avatarUrl      String?
+  avatarPublicId String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([email])
 }
