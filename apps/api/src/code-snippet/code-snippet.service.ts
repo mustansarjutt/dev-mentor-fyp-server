@@ -1,6 +1,11 @@
 import { Prisma, PrismaService, SnippetStatus, TagSource } from '@app/prisma';
-import { BadRequestException, Injectable } from '@nestjs/common';
+import {
+  BadRequestException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { CreateCodeSnippetDto } from './dto/create-code-snippet.dto';
+import { GetUserCodeSnippetsQueryDto } from './dto/get-user-snippets-query.dto';
 
 @Injectable()
 export class CodeSnippetService {
@@ -42,7 +47,7 @@ export class CodeSnippetService {
 
       return {
         message: 'Code snippet created successfully',
-        snippet: {
+        data: {
           ...snippet,
           tags: snippet.tags.map(({ tag, source }) => ({ ...tag, source })),
         },
@@ -59,6 +64,81 @@ export class CodeSnippetService {
       }
       throw error;
     }
+  }
+
+  async deleteCodeSnippet(userId: string, snippetId: string) {
+    const snippet = await this.prisma.codeSnippet.findFirst({
+      where: {
+        id: snippetId,
+        authorId: userId,
+      },
+    });
+
+    if (!snippet) {
+      throw new NotFoundException(
+        'Snippet not found or you are not allowed to delete it',
+      );
+    }
+
+    await this.prisma.codeSnippet.delete({
+      where: {
+        id: snippetId,
+      },
+    });
+
+    return {
+      message: 'Code snippet deleted successfully',
+    };
+  }
+
+  async getUserCodeSnippets(
+    userId: string,
+    { page = 1, limit = 10 }: GetUserCodeSnippetsQueryDto,
+  ) {
+    const skip = (page - 1) * limit;
+
+    const where: Prisma.CodeSnippetWhereInput = {
+      authorId: userId,
+    };
+
+    const [codeSnippets, count] = await Promise.all([
+      this.prisma.codeSnippet.findMany({
+        where,
+        skip,
+        take: limit,
+        orderBy: {
+          createdAt: 'desc',
+        },
+        include: {
+          tags: {
+            select: {
+              source: true,
+              tag: {
+                select: { id: true, name: true, slug: true },
+              },
+            },
+          },
+        },
+      }),
+      this.prisma.codeSnippet.count({ where }),
+    ]);
+
+    console.log(process.memoryUsage)
+
+    return {
+      data: codeSnippets.map((snippet) => {
+        return {
+          ...snippet,
+          tags: snippet.tags.map(({ tag, source }) => ({ ...tag, source })),
+        };
+      }),
+      meta: {
+        total: count,
+        page,
+        limit,
+        totalPages: Math.ceil(count / limit),
+      },
+    };
   }
 
   private async assertValidTagIds(tagIds: string[]) {
