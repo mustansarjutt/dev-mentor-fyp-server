@@ -123,8 +123,6 @@ export class CodeSnippetService {
       this.prisma.codeSnippet.count({ where }),
     ]);
 
-    console.log(process.memoryUsage)
-
     return {
       data: codeSnippets.map((snippet) => {
         return {

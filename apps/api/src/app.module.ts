@@ -8,6 +8,7 @@ import { AuthModule } from './auth';
 import { appConfig } from './config';
 import { UserModule } from './user';
 import { CodeSnippetModule } from './code-snippet/code-snippet.module';
+import { ReadonlyModules } from './readonly-modules/readonly.module';
 
 @Module({
   imports: [
@@ -21,6 +22,7 @@ import { CodeSnippetModule } from './code-snippet/code-snippet.module';
     AuthModule,
     UserModule,
     CodeSnippetModule,
+    ReadonlyModules,
   ],
   controllers: [AppController],
   providers: [AppService],

@@ -21,8 +21,8 @@ export class UserController {
   constructor(private readonly userService: UserService) {}
 
   @Get('me')
-  getMe(@CurrentUser('id') userId: string) {
-    return this.userService.getMe(userId);
+  getMe(@CurrentUser() user: AuthUser) {
+    return this.userService.getMe(user.id);
   }
 
   @Patch('me')

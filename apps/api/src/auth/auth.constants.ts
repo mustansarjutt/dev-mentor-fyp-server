@@ -1,3 +1,5 @@
+import type { Prisma } from '@app/prisma';
+
 export const BCRYPT_SALT_ROUNDS = 12;
 
 export const OTP_LENGTH = 6;
@@ -15,3 +17,15 @@ export const PASSWORD_RESET_COOLDOWN_SECONDS = 60;
 export const PASSWORD_RESET_PATH = '/reset-password';
 
 export const ACCESS_TOKEN_COOKIE = 'access_token';
+
+
+export const authUserSelect = {
+  id: true,
+  firstName: true,
+  lastName: true,
+  email: true,
+  role: true,
+  avatarUrl: true,
+  createdAt: true,
+  updatedAt: true,
+} satisfies Prisma.UserSelect;

@@ -30,7 +30,7 @@ import {
   ResetPasswordDto,
   VerifyOtpDto,
 } from './dto';
-import { authUserSelect } from './auth.select';
+import { authUserSelect } from './auth.constants';
 import type { JwtPayload } from './auth.types';
 import { OtpService } from './otp.service';
 import { PasswordResetService } from './password-reset.service';

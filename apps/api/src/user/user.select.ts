@@ -1,5 +1,5 @@
 import type { Prisma } from '@app/prisma';
-import { authUserSelect } from '../auth/auth.select';
+import { authUserSelect } from '../auth/auth.constants';
 
 export const mentorProfileSelect = {
   id: true,
