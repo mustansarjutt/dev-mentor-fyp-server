@@ -5,6 +5,8 @@ import { ConfigModule } from '@nestjs/config';
 import { AdminModule } from './admin/admin.module';
 import { adminConfig } from './config';
 import { TagsModule } from './tags/tags.module';
+import { AppController } from './app.controller';
+import { AppService } from './app.service';
 
 @Module({
   imports: [
@@ -18,5 +20,7 @@ import { TagsModule } from './tags/tags.module';
     AdminModule,
     TagsModule,
   ],
+  controllers: [AppController],
+  providers: [AppService],
 })
 export class AppModule {}

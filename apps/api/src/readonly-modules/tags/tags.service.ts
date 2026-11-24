@@ -3,9 +3,8 @@ import { RedisService } from '@app/redis';
 import { Injectable, Logger } from '@nestjs/common';
 import { GetTagsQueryDto } from './dto';
 
-export const TAGS_CACHE_KEY = 'tags:catalog';
-export const TAGS_CACHE_TTL_SECONDS = 300;
-export const DEFAULT_SEARCH_LIMIT = 20;
+const TAGS_CACHE_KEY = 'tags:catalog';
+const TAGS_CACHE_TTL_SECONDS = 300;
 
 export interface TagItem {
   id: string;
@@ -83,16 +82,14 @@ export class TagsService {
       orderBy: [{ name: 'asc' }, { id: 'asc' }],
     });
 
-    if (this.redis) {
-      try {
-        await this.redis.set(
-          TAGS_CACHE_KEY,
-          JSON.stringify(tags),
-          TAGS_CACHE_TTL_SECONDS,
-        );
-      } catch (error) {
-        this.logger.warn('Failed to cache tags catalog in Redis', error);
-      }
+    try {
+      await this.redis.set(
+        TAGS_CACHE_KEY,
+        JSON.stringify(tags),
+        TAGS_CACHE_TTL_SECONDS,
+      );
+    } catch (error) {
+      this.logger.warn('Failed to cache tags catalog in Redis', error);
     }
 
     return tags;
