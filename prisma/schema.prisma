@@ -40,6 +40,13 @@ enum Language {
   PYTHON
   JAVA
   CPP
+  GO
+  RUST
+  PHP
+  SQL
+  HTML
+  CSS
+  JSON
 }
 
 enum TagSource {

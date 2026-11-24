@@ -3,7 +3,7 @@ import { Public } from '../../auth';
 import { GetTagsQueryDto } from './dto';
 import { TagsService } from './tags.service';
 
-@Controller('tags')
+@Controller('readonly/tags')
 export class TagsController {
   constructor(private readonly tagsService: TagsService) {}
 
