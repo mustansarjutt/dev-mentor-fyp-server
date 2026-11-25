@@ -7,7 +7,7 @@ import { authConfig } from './auth.config';
 import { AuthCookieService } from './auth-cookie.service';
 import { AuthController } from './auth.controller';
 import { AuthService } from './auth.service';
-import { JwtAuthGuard } from './guards';
+import { JwtAuthGuard, RolesGuard } from './guards';
 import { OtpService } from './otp.service';
 import { PasswordResetService } from './password-reset.service';
 
@@ -31,6 +31,7 @@ import { PasswordResetService } from './password-reset.service';
     OtpService,
     PasswordResetService,
     { provide: APP_GUARD, useClass: JwtAuthGuard },
+    { provide: APP_GUARD, useClass: RolesGuard },
   ],
 })
 export class AuthModule {}

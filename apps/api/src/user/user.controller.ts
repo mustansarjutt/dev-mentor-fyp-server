@@ -1,3 +1,4 @@
+import { UserRole } from '@app/prisma';
 import {
   Body,
   Controller,
@@ -11,7 +12,7 @@ import {
   UseInterceptors,
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
-import { CurrentUser, type AuthUser } from '../auth';
+import { CurrentUser, Roles, type AuthUser } from '../auth';
 import { MentorApplicationDto, UpdateProfileDto } from './dto';
 import { AVATAR_FILE_TYPES, AVATAR_MAX_BYTES } from './user.constants';
 import { UserService } from './user.service';
@@ -30,6 +31,7 @@ export class UserController {
     return this.userService.updateProfile(user, dto);
   }
 
+  @Roles(UserRole.SENIOR_MENTOR)
   @Post('me/mentor-application')
   submitMentorApplication(
     @CurrentUser() user: AuthUser,
