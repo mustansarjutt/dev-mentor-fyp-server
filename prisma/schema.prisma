@@ -54,6 +54,19 @@ enum TagSource {
   AI
 }
 
+enum ReviewVerdict {
+  GOOD
+  NEEDS_IMPROVEMENT
+  CRITICAL_ISSUES
+}
+
+enum CommentSeverity {
+  PRAISE
+  SUGGESTION
+  WARNING
+  ISSUE
+}
+
 model User {
   id             String     @id @default(uuid())
   firstName      String
@@ -66,8 +79,9 @@ model User {
   avatarPublicId String?
 
   mentorProfile    MentorProfile?
-  authoredSnippets CodeSnippet[]  @relation("AuthoredSnippets")
-  assignedSnippets CodeSnippet[]  @relation("AssignedSnippets")
+  authoredSnippets CodeSnippet[]   @relation("AuthoredSnippets")
+  assignedSnippets CodeSnippet[]   @relation("AssignedSnippets")
+  authoredReviews  SnippetReview[] @relation("MentorReviews")
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -107,7 +121,8 @@ model CodeSnippet {
   assignedMentorId String?
   assignedMentor   User?   @relation("AssignedSnippets", fields: [assignedMentorId], references: [id], onDelete: SetNull)
 
-  tags SnippetTag[]
+  tags   SnippetTag[]
+  review SnippetReview?
 
   submittedAt DateTime?
   claimedAt   DateTime?
@@ -141,6 +156,46 @@ model SnippetTag {
 
   @@id([snippetId, tagId])
   @@index([tagId])
+}
+
+model SnippetReview {
+  id        String      @id @default(uuid())
+  snippetId String      @unique
+  snippet   CodeSnippet @relation(fields: [snippetId], references: [id], onDelete: Cascade)
+
+  mentorId String?
+  mentor   User?   @relation("MentorReviews", fields: [mentorId], references: [id], onDelete: SetNull)
+
+  verdict        ReviewVerdict
+  summary        String        @db.Text
+  strengths      String?       @db.Text
+  improvements   String?       @db.Text
+  refactoredCode String?       @db.Text
+
+  inlineComments ReviewInlineComment[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([mentorId, createdAt])
+}
+
+model ReviewInlineComment {
+  id String @id @default(uuid())
+
+  reviewId String
+  review   SnippetReview @relation(fields: [reviewId], references: [id], onDelete: Cascade)
+
+  startLine     Int
+  endLine       Int
+  severity      CommentSeverity @default(SUGGESTION)
+  body          String          @db.Text
+  suggestedCode String?         @db.Text
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([reviewId, startLine, endLine])
 }
 
 // admin
