@@ -18,9 +18,18 @@ export const snippetTagsInclude = {
   },
 } satisfies Prisma.CodeSnippetInclude;
 
-export const claimedSnippetInclude = {
+export const mentorSnippetInclude = {
   ...snippetTagsInclude,
   author: {
+    select: snippetAuthorSelect,
+  },
+} satisfies Prisma.CodeSnippetInclude;
+
+export const claimedSnippetInclude = mentorSnippetInclude;
+
+export const snippetDetailInclude = {
+  ...mentorSnippetInclude,
+  assignedMentor: {
     select: snippetAuthorSelect,
   },
 } satisfies Prisma.CodeSnippetInclude;

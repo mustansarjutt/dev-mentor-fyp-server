@@ -5,6 +5,8 @@ import {
   PrismaService,
   SnippetStatus,
   TagSource,
+  UserRole,
+  UserStatus,
 } from '@app/prisma';
 import {
   BadRequestException,
@@ -12,8 +14,16 @@ import {
   ForbiddenException,
   NotFoundException,
 } from '@nestjs/common';
-import { MAX_ACTIVE_MENTOR_CLAIMS } from './code-snippet.constants';
-import { claimedSnippetInclude } from './code-snippet.select';
+import type { AuthUser } from '../auth';
+import {
+  MAX_ACTIVE_MENTOR_CLAIMS,
+  MENTOR_CLAIMED_SNIPPET_STATUSES,
+} from './code-snippet.constants';
+import {
+  claimedSnippetInclude,
+  mentorSnippetInclude,
+  snippetDetailInclude,
+} from './code-snippet.select';
 import { CodeSnippetService } from './code-snippet.service';
 import { CreateCodeSnippetDto } from './dto/create-code-snippet.dto';
 
@@ -35,6 +45,7 @@ describe('CodeSnippetService', () => {
     },
     codeSnippet: {
       create: jest.fn<Promise<unknown>, [Prisma.CodeSnippetCreateArgs]>(),
+      findMany: jest.fn<Promise<unknown[]>, [Prisma.CodeSnippetFindManyArgs]>(),
       count: jest.fn<Promise<number>, [Prisma.CodeSnippetCountArgs]>(),
       updateMany: jest.fn<
         Promise<{ count: number }>,
@@ -44,16 +55,9 @@ describe('CodeSnippetService', () => {
         Promise<{ count: number }>,
         [Prisma.CodeSnippetDeleteManyArgs]
       >(),
-      findFirst: jest.fn<
-        Promise<{ status: SnippetStatus } | null>,
-        [Prisma.CodeSnippetFindFirstArgs]
-      >(),
+      findFirst: jest.fn<Promise<unknown>, [Prisma.CodeSnippetFindFirstArgs]>(),
       findUnique: jest.fn<
-        Promise<{
-          status: SnippetStatus;
-          authorId?: string;
-          assignedMentorId: string | null;
-        } | null>,
+        Promise<unknown>,
         [Prisma.CodeSnippetFindUniqueArgs]
       >(),
       findUniqueOrThrow: jest.fn<
@@ -586,6 +590,434 @@ describe('CodeSnippetService', () => {
           service.unclaimSnippet(mentorId, snippetId),
         ).rejects.toThrow(
           new ConflictException('Code snippet is not currently under review'),
+        );
+      },
+    );
+  });
+
+  describe('getMentorSnippets', () => {
+    const mentorId = 'mentor-1';
+    const queueSnippet = {
+      ...savedSnippet,
+      status: SnippetStatus.AWAITING_MENTOR,
+      assignedMentorId: null,
+      author: {
+        id: 'u1',
+        firstName: 'Ali',
+        lastName: 'Khan',
+        avatarUrl: null,
+      },
+    };
+
+    beforeEach(() => {
+      prisma.mentorProfile.findUnique.mockResolvedValue({
+        approvalStatus: MentorApprovalStatus.APPROVED,
+      });
+      prisma.codeSnippet.findMany.mockResolvedValue([queueSnippet]);
+      prisma.codeSnippet.count.mockResolvedValue(1);
+    });
+
+    it('returns FIFO-ordered awaiting snippets with default pagination for an approved mentor', async () => {
+      const result = await service.getMentorSnippets(mentorId, {});
+
+      const expectedWhere = {
+        status: SnippetStatus.AWAITING_MENTOR,
+        assignedMentorId: null,
+        authorId: { not: mentorId },
+      };
+
+      expect(prisma.mentorProfile.findUnique).toHaveBeenCalledWith({
+        where: { userId: mentorId },
+        select: { approvalStatus: true },
+      });
+      expect(prisma.codeSnippet.findMany).toHaveBeenCalledWith({
+        where: expectedWhere,
+        skip: 0,
+        take: 10,
+        orderBy: [{ submittedAt: 'asc' }, { createdAt: 'asc' }],
+        include: mentorSnippetInclude,
+      });
+      expect(prisma.codeSnippet.count).toHaveBeenCalledWith({
+        where: expectedWhere,
+      });
+      expect(result).toEqual({
+        data: [
+          {
+            ...queueSnippet,
+            tags: tags.map((tag) => ({ ...tag, source: TagSource.USER })),
+          },
+        ],
+        meta: {
+          total: 1,
+          page: 1,
+          limit: 10,
+          totalPages: 1,
+        },
+      });
+    });
+
+    it('applies custom pagination, language, and tagId filters', async () => {
+      prisma.codeSnippet.findMany.mockResolvedValue([]);
+      prisma.codeSnippet.count.mockResolvedValue(25);
+
+      const result = await service.getMentorSnippets(mentorId, {
+        page: 2,
+        limit: 5,
+        language: Language.TYPESCRIPT,
+        tagId: tagIds[0],
+      });
+
+      const expectedWhere = {
+        status: SnippetStatus.AWAITING_MENTOR,
+        assignedMentorId: null,
+        authorId: { not: mentorId },
+        language: Language.TYPESCRIPT,
+        tags: { some: { tagId: tagIds[0] } },
+      };
+
+      expect(prisma.codeSnippet.findMany).toHaveBeenCalledWith({
+        where: expectedWhere,
+        skip: 5,
+        take: 5,
+        orderBy: [{ submittedAt: 'asc' }, { createdAt: 'asc' }],
+        include: mentorSnippetInclude,
+      });
+      expect(prisma.codeSnippet.count).toHaveBeenCalledWith({
+        where: expectedWhere,
+      });
+      expect(result).toEqual({
+        data: [],
+        meta: {
+          total: 25,
+          page: 2,
+          limit: 5,
+          totalPages: 5,
+        },
+      });
+    });
+
+    it('returns zero totalPages when the queue is empty', async () => {
+      prisma.codeSnippet.findMany.mockResolvedValue([]);
+      prisma.codeSnippet.count.mockResolvedValue(0);
+
+      const result = await service.getMentorSnippets(mentorId, {});
+
+      expect(result).toEqual({
+        data: [],
+        meta: {
+          total: 0,
+          page: 1,
+          limit: 10,
+          totalPages: 0,
+        },
+      });
+    });
+
+    it('rejects a mentor who has not submitted a mentor application', async () => {
+      prisma.mentorProfile.findUnique.mockResolvedValue(null);
+
+      await expect(service.getMentorSnippets(mentorId, {})).rejects.toThrow(
+        new ForbiddenException(
+          'Submit your mentor application before viewing the review queue',
+        ),
+      );
+      expect(prisma.codeSnippet.findMany).not.toHaveBeenCalled();
+      expect(prisma.codeSnippet.count).not.toHaveBeenCalled();
+    });
+
+    it('rejects a mentor whose application is still pending', async () => {
+      prisma.mentorProfile.findUnique.mockResolvedValue({
+        approvalStatus: MentorApprovalStatus.PENDING,
+      });
+
+      await expect(service.getMentorSnippets(mentorId, {})).rejects.toThrow(
+        new ForbiddenException(
+          'Your mentor application must be approved before viewing the review queue',
+        ),
+      );
+      expect(prisma.codeSnippet.findMany).not.toHaveBeenCalled();
+    });
+
+    it('rejects a mentor whose application was rejected', async () => {
+      prisma.mentorProfile.findUnique.mockResolvedValue({
+        approvalStatus: MentorApprovalStatus.REJECTED,
+      });
+
+      await expect(service.getMentorSnippets(mentorId, {})).rejects.toThrow(
+        new ForbiddenException(
+          'Your mentor application was rejected and you cannot view the review queue',
+        ),
+      );
+      expect(prisma.codeSnippet.findMany).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('getClaimedSnippets', () => {
+    const mentorId = 'mentor-1';
+    const claimedSnippet = {
+      ...savedSnippet,
+      status: SnippetStatus.UNDER_REVIEW,
+      assignedMentorId: mentorId,
+      claimedAt: new Date('2026-10-27T11:00:00Z'),
+      author: {
+        id: 'u1',
+        firstName: 'Ali',
+        lastName: 'Khan',
+        avatarUrl: null,
+      },
+    };
+
+    beforeEach(() => {
+      prisma.codeSnippet.findMany.mockResolvedValue([claimedSnippet]);
+      prisma.codeSnippet.count.mockResolvedValue(1);
+    });
+
+    it('returns assigned under-review and completed snippets with default pagination', async () => {
+      const result = await service.getClaimedSnippets(mentorId, {});
+
+      const expectedWhere = {
+        assignedMentorId: mentorId,
+        status: { in: [...MENTOR_CLAIMED_SNIPPET_STATUSES] },
+      };
+
+      expect(prisma.codeSnippet.findMany).toHaveBeenCalledWith({
+        where: expectedWhere,
+        skip: 0,
+        take: 10,
+        orderBy: [{ claimedAt: 'desc' }, { updatedAt: 'desc' }],
+        include: mentorSnippetInclude,
+      });
+      expect(prisma.codeSnippet.count).toHaveBeenCalledWith({
+        where: expectedWhere,
+      });
+      expect(result).toEqual({
+        data: [
+          {
+            ...claimedSnippet,
+            tags: tags.map((tag) => ({ ...tag, source: TagSource.USER })),
+          },
+        ],
+        meta: {
+          total: 1,
+          page: 1,
+          limit: 10,
+          totalPages: 1,
+        },
+      });
+    });
+
+    it('filters by status and applies custom pagination', async () => {
+      prisma.codeSnippet.findMany.mockResolvedValue([]);
+      prisma.codeSnippet.count.mockResolvedValue(12);
+
+      const result = await service.getClaimedSnippets(mentorId, {
+        page: 2,
+        limit: 5,
+        status: SnippetStatus.COMPLETED,
+      });
+
+      const expectedWhere = {
+        assignedMentorId: mentorId,
+        status: SnippetStatus.COMPLETED,
+      };
+
+      expect(prisma.codeSnippet.findMany).toHaveBeenCalledWith({
+        where: expectedWhere,
+        skip: 5,
+        take: 5,
+        orderBy: [{ claimedAt: 'desc' }, { updatedAt: 'desc' }],
+        include: mentorSnippetInclude,
+      });
+      expect(prisma.codeSnippet.count).toHaveBeenCalledWith({
+        where: expectedWhere,
+      });
+      expect(result).toEqual({
+        data: [],
+        meta: {
+          total: 12,
+          page: 2,
+          limit: 5,
+          totalPages: 3,
+        },
+      });
+    });
+
+    it('returns zero totalPages when mentor has no claimed snippets', async () => {
+      prisma.codeSnippet.findMany.mockResolvedValue([]);
+      prisma.codeSnippet.count.mockResolvedValue(0);
+
+      const result = await service.getClaimedSnippets(mentorId, {});
+
+      expect(result).toEqual({
+        data: [],
+        meta: {
+          total: 0,
+          page: 1,
+          limit: 10,
+          totalPages: 0,
+        },
+      });
+    });
+  });
+
+  describe('getCodeSnippetById', () => {
+    const snippetId = 's1';
+    const juniorUser: AuthUser = {
+      id: 'u1',
+      firstName: 'Ali',
+      lastName: 'Khan',
+      email: 'ali@test.com',
+      role: UserRole.JUNIOR_DEVELOPER,
+      status: UserStatus.ACTIVE,
+      avatarUrl: null,
+      avatarPublicId: null,
+      createdAt: new Date('2026-10-20T00:00:00Z'),
+      updatedAt: new Date('2026-10-20T00:00:00Z'),
+    };
+    const mentorUser: AuthUser = {
+      ...juniorUser,
+      id: 'mentor-1',
+      email: 'mentor@test.com',
+      role: UserRole.SENIOR_MENTOR,
+    };
+    const detailSnippet = {
+      ...savedSnippet,
+      status: SnippetStatus.AWAITING_MENTOR,
+      assignedMentorId: null,
+      author: {
+        id: juniorUser.id,
+        firstName: 'Ali',
+        lastName: 'Khan',
+        avatarUrl: null,
+      },
+      assignedMentor: null,
+    };
+
+    it('returns the snippet with flattened tags and participants for its junior author', async () => {
+      prisma.codeSnippet.findFirst.mockResolvedValue(detailSnippet);
+
+      const result = await service.getCodeSnippetById(juniorUser, snippetId);
+
+      expect(prisma.codeSnippet.findFirst).toHaveBeenCalledWith({
+        where: { id: snippetId, authorId: juniorUser.id },
+        include: snippetDetailInclude,
+      });
+      expect(prisma.mentorProfile.findUnique).not.toHaveBeenCalled();
+      expect(result).toEqual({
+        data: {
+          ...detailSnippet,
+          tags: tags.map((tag) => ({ ...tag, source: TagSource.USER })),
+        },
+      });
+    });
+
+    it('throws NotFoundException when junior requests a missing or unowned snippet', async () => {
+      prisma.codeSnippet.findFirst.mockResolvedValue(null);
+
+      await expect(
+        service.getCodeSnippetById(juniorUser, snippetId),
+      ).rejects.toThrow(new NotFoundException('Code snippet not found'));
+    });
+
+    it('allows a mentor to view a snippet already assigned to them without checking approval', async () => {
+      const assignedSnippet = {
+        ...detailSnippet,
+        status: SnippetStatus.UNDER_REVIEW,
+        assignedMentorId: mentorUser.id,
+        assignedMentor: {
+          id: mentorUser.id,
+          firstName: 'Sara',
+          lastName: 'Ahmed',
+          avatarUrl: null,
+        },
+      };
+      prisma.codeSnippet.findUnique.mockResolvedValue(assignedSnippet);
+
+      const result = await service.getCodeSnippetById(mentorUser, snippetId);
+
+      expect(prisma.codeSnippet.findUnique).toHaveBeenCalledWith({
+        where: { id: snippetId },
+        include: snippetDetailInclude,
+      });
+      expect(prisma.mentorProfile.findUnique).not.toHaveBeenCalled();
+      expect(result).toEqual({
+        data: {
+          ...assignedSnippet,
+          tags: tags.map((tag) => ({ ...tag, source: TagSource.USER })),
+        },
+      });
+    });
+
+    it('allows an approved mentor to preview a queued snippet', async () => {
+      prisma.codeSnippet.findUnique.mockResolvedValue(detailSnippet);
+      prisma.mentorProfile.findUnique.mockResolvedValue({
+        approvalStatus: MentorApprovalStatus.APPROVED,
+      });
+
+      const result = await service.getCodeSnippetById(mentorUser, snippetId);
+
+      expect(prisma.mentorProfile.findUnique).toHaveBeenCalledWith({
+        where: { userId: mentorUser.id },
+        select: { approvalStatus: true },
+      });
+      expect(result).toEqual({
+        data: {
+          ...detailSnippet,
+          tags: tags.map((tag) => ({ ...tag, source: TagSource.USER })),
+        },
+      });
+    });
+
+    it('rejects an unapproved mentor before revealing whether a non-assigned snippet exists', async () => {
+      prisma.codeSnippet.findUnique.mockResolvedValue(null);
+      prisma.mentorProfile.findUnique.mockResolvedValue({
+        approvalStatus: MentorApprovalStatus.PENDING,
+      });
+
+      await expect(
+        service.getCodeSnippetById(mentorUser, snippetId),
+      ).rejects.toThrow(
+        new ForbiddenException(
+          'Your mentor application must be approved before viewing queued snippets',
+        ),
+      );
+    });
+
+    it('throws NotFoundException when an approved mentor requests a non-existent snippet', async () => {
+      prisma.codeSnippet.findUnique.mockResolvedValue(null);
+      prisma.mentorProfile.findUnique.mockResolvedValue({
+        approvalStatus: MentorApprovalStatus.APPROVED,
+      });
+
+      await expect(
+        service.getCodeSnippetById(mentorUser, snippetId),
+      ).rejects.toThrow(new NotFoundException('Code snippet not found'));
+    });
+
+    it.each([
+      { status: SnippetStatus.DRAFT, assignedMentorId: null },
+      { status: SnippetStatus.PENDING_AI, assignedMentorId: null },
+      { status: SnippetStatus.REJECTED, assignedMentorId: null },
+      { status: SnippetStatus.UNDER_REVIEW, assignedMentorId: 'other-mentor' },
+      { status: SnippetStatus.COMPLETED, assignedMentorId: 'other-mentor' },
+    ])(
+      'rejects an approved mentor from viewing an inaccessible snippet (%p)',
+      async ({ status, assignedMentorId }) => {
+        prisma.codeSnippet.findUnique.mockResolvedValue({
+          ...detailSnippet,
+          status,
+          assignedMentorId,
+        });
+        prisma.mentorProfile.findUnique.mockResolvedValue({
+          approvalStatus: MentorApprovalStatus.APPROVED,
+        });
+
+        await expect(
+          service.getCodeSnippetById(mentorUser, snippetId),
+        ).rejects.toThrow(
+          new ForbiddenException(
+            'You do not have permission to view this code snippet',
+          ),
         );
       },
     );

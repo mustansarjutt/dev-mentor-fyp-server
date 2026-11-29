@@ -4,6 +4,7 @@ import {
   PrismaService,
   SnippetStatus,
   TagSource,
+  UserRole,
 } from '@app/prisma';
 import {
   BadRequestException,
@@ -12,15 +13,21 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
+import type { AuthUser } from '../auth';
 import {
   DELETABLE_SNIPPET_STATUSES,
   MAX_ACTIVE_MENTOR_CLAIMS,
+  MENTOR_CLAIMED_SNIPPET_STATUSES,
 } from './code-snippet.constants';
 import {
   claimedSnippetInclude,
+  mentorSnippetInclude,
+  snippetDetailInclude,
   snippetTagsInclude,
 } from './code-snippet.select';
 import { CreateCodeSnippetDto } from './dto/create-code-snippet.dto';
+import { GetClaimedSnippetsQueryDto } from './dto/get-claimed-snippets-query.dto';
+import { GetMentorSnippetsQueryDto } from './dto/get-mentor-snippets-query.dto';
 import { GetUserCodeSnippetsQueryDto } from './dto/get-user-snippets-query.dto';
 
 @Injectable()
@@ -274,30 +281,165 @@ export class CodeSnippetService {
     };
   }
 
-  private async assertApprovedMentor(
-    tx: Prisma.TransactionClient,
+  async getMentorSnippets(
     mentorId: string,
+    { page = 1, limit = 10, language, tagId }: GetMentorSnippetsQueryDto,
   ) {
-    const profile = await tx.mentorProfile.findUnique({
+    await this.assertApprovedMentor(this.prisma, mentorId, {
+      before: 'viewing the review queue',
+      cannot: 'view the review queue',
+    });
+
+    const skip = (page - 1) * limit;
+
+    const where: Prisma.CodeSnippetWhereInput = {
+      status: SnippetStatus.AWAITING_MENTOR,
+      assignedMentorId: null,
+      authorId: { not: mentorId },
+      ...(language ? { language } : {}),
+      ...(tagId ? { tags: { some: { tagId } } } : {}),
+    };
+
+    const [codeSnippets, count] = await Promise.all([
+      this.prisma.codeSnippet.findMany({
+        where,
+        skip,
+        take: limit,
+        orderBy: [{ submittedAt: 'asc' }, { createdAt: 'asc' }],
+        include: mentorSnippetInclude,
+      }),
+      this.prisma.codeSnippet.count({ where }),
+    ]);
+
+    return {
+      data: codeSnippets.map((snippet) => this.formatSnippet(snippet)),
+      meta: {
+        total: count,
+        page,
+        limit,
+        totalPages: Math.ceil(count / limit),
+      },
+    };
+  }
+
+  async getClaimedSnippets(
+    mentorId: string,
+    { page = 1, limit = 10, status }: GetClaimedSnippetsQueryDto,
+  ) {
+    const skip = (page - 1) * limit;
+
+    const where: Prisma.CodeSnippetWhereInput = {
+      assignedMentorId: mentorId,
+      status: status ? status : { in: [...MENTOR_CLAIMED_SNIPPET_STATUSES] },
+    };
+
+    const [codeSnippets, count] = await Promise.all([
+      this.prisma.codeSnippet.findMany({
+        where,
+        skip,
+        take: limit,
+        orderBy: [{ claimedAt: 'desc' }, { updatedAt: 'desc' }],
+        include: mentorSnippetInclude,
+      }),
+      this.prisma.codeSnippet.count({ where }),
+    ]);
+
+    return {
+      data: codeSnippets.map((snippet) => this.formatSnippet(snippet)),
+      meta: {
+        total: count,
+        page,
+        limit,
+        totalPages: Math.ceil(count / limit),
+      },
+    };
+  }
+
+  async getCodeSnippetById(user: AuthUser, snippetId: string) {
+    if (user.role === UserRole.JUNIOR_DEVELOPER) {
+      const snippet = await this.prisma.codeSnippet.findFirst({
+        where: {
+          id: snippetId,
+          authorId: user.id,
+        },
+        include: snippetDetailInclude,
+      });
+
+      if (!snippet) {
+        throw new NotFoundException('Code snippet not found');
+      }
+
+      return {
+        data: this.formatSnippet(snippet),
+      };
+    }
+
+    const snippet = await this.prisma.codeSnippet.findUnique({
+      where: { id: snippetId },
+      include: snippetDetailInclude,
+    });
+
+    if (snippet && snippet.assignedMentorId === user.id) {
+      return {
+        data: this.formatSnippet(snippet),
+      };
+    }
+
+    await this.assertApprovedMentor(this.prisma, user.id, {
+      before: 'viewing queued snippets',
+      cannot: 'view queued snippets',
+    });
+
+    if (!snippet) {
+      throw new NotFoundException('Code snippet not found');
+    }
+
+    const isQueuedForReview =
+      snippet.status === SnippetStatus.AWAITING_MENTOR &&
+      snippet.assignedMentorId === null;
+
+    if (!isQueuedForReview && snippet.authorId !== user.id) {
+      throw new ForbiddenException(
+        'You do not have permission to view this code snippet',
+      );
+    }
+
+    return {
+      data: this.formatSnippet(snippet),
+    };
+  }
+
+  private async assertApprovedMentor(
+    client: Pick<Prisma.TransactionClient, 'mentorProfile'>,
+    mentorId: string,
+    action: {
+      before: string;
+      cannot: string;
+    } = {
+      before: 'claiming snippets',
+      cannot: 'claim snippets',
+    },
+  ) {
+    const profile = await client.mentorProfile.findUnique({
       where: { userId: mentorId },
       select: { approvalStatus: true },
     });
 
     if (!profile) {
       throw new ForbiddenException(
-        'Submit your mentor application before claiming snippets',
+        `Submit your mentor application before ${action.before}`,
       );
     }
 
     if (profile.approvalStatus === MentorApprovalStatus.REJECTED) {
       throw new ForbiddenException(
-        'Your mentor application was rejected and you cannot claim snippets',
+        `Your mentor application was rejected and you cannot ${action.cannot}`,
       );
     }
 
     if (profile.approvalStatus !== MentorApprovalStatus.APPROVED) {
       throw new ForbiddenException(
-        'Your mentor application must be approved before claiming snippets',
+        `Your mentor application must be approved before ${action.before}`,
       );
     }
   }

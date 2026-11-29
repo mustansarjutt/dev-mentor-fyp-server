@@ -12,8 +12,10 @@ import {
   Query,
 } from '@nestjs/common';
 import { CodeSnippetService } from './code-snippet.service';
-import { CurrentUser, Roles } from '../auth';
+import { CurrentUser, Roles, type AuthUser } from '../auth';
 import { CreateCodeSnippetDto } from './dto/create-code-snippet.dto';
+import { GetClaimedSnippetsQueryDto } from './dto/get-claimed-snippets-query.dto';
+import { GetMentorSnippetsQueryDto } from './dto/get-mentor-snippets-query.dto';
 import { GetUserCodeSnippetsQueryDto } from './dto/get-user-snippets-query.dto';
 
 @Controller('code-snippet')
@@ -45,6 +47,33 @@ export class CodeSnippetController {
     @Query() query: GetUserCodeSnippetsQueryDto,
   ) {
     return this.codeSnippetService.getUserCodeSnippets(userId, query);
+  }
+
+  @Roles(UserRole.SENIOR_MENTOR)
+  @Get('queue')
+  getMentorQueueSnippets(
+    @CurrentUser('id') mentorId: string,
+    @Query() query: GetMentorSnippetsQueryDto,
+  ) {
+    return this.codeSnippetService.getMentorSnippets(mentorId, query);
+  }
+
+  @Roles(UserRole.SENIOR_MENTOR)
+  @Get('claimed')
+  getClaimedCodeSnippets(
+    @CurrentUser('id') mentorId: string,
+    @Query() query: GetClaimedSnippetsQueryDto,
+  ) {
+    return this.codeSnippetService.getClaimedSnippets(mentorId, query);
+  }
+
+  @Roles(UserRole.JUNIOR_DEVELOPER, UserRole.SENIOR_MENTOR)
+  @Get(':id')
+  getCodeSnippetById(
+    @CurrentUser() user: AuthUser,
+    @Param('id', new ParseUUIDPipe({ version: '4' })) snippetId: string,
+  ) {
+    return this.codeSnippetService.getCodeSnippetById(user, snippetId);
   }
 
   @Roles(UserRole.SENIOR_MENTOR)
