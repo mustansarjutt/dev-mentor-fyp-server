@@ -17,6 +17,7 @@ import { CreateCodeSnippetDto } from './dto/create-code-snippet.dto';
 import { GetClaimedSnippetsQueryDto } from './dto/get-claimed-snippets-query.dto';
 import { GetMentorSnippetsQueryDto } from './dto/get-mentor-snippets-query.dto';
 import { GetUserCodeSnippetsQueryDto } from './dto/get-user-snippets-query.dto';
+import { SubmitSnippetReviewDto } from './dto/submit-snippet-review.dto';
 
 @Controller('code-snippet')
 export class CodeSnippetController {
@@ -94,5 +95,19 @@ export class CodeSnippetController {
     @Param('id', new ParseUUIDPipe({ version: '4' })) snippetId: string,
   ) {
     return this.codeSnippetService.unclaimSnippet(mentorId, snippetId);
+  }
+
+  @Roles(UserRole.SENIOR_MENTOR)
+  @Post(':id/review')
+  submitCodeSnippetReview(
+    @CurrentUser('id') mentorId: string,
+    @Param('id', new ParseUUIDPipe({ version: '4' })) snippetId: string,
+    @Body() dto: SubmitSnippetReviewDto,
+  ) {
+    return this.codeSnippetService.submitSnippetReview(
+      mentorId,
+      snippetId,
+      dto,
+    );
   }
 }

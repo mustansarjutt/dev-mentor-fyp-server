@@ -1,8 +1,10 @@
 import {
+  CommentSeverity,
   Language,
   MentorApprovalStatus,
   Prisma,
   PrismaService,
+  ReviewVerdict,
   SnippetStatus,
   TagSource,
   UserRole,
@@ -23,9 +25,11 @@ import {
   claimedSnippetInclude,
   mentorSnippetInclude,
   snippetDetailInclude,
+  snippetReviewInclude,
 } from './code-snippet.select';
 import { CodeSnippetService } from './code-snippet.service';
 import { CreateCodeSnippetDto } from './dto/create-code-snippet.dto';
+import { SubmitSnippetReviewDto } from './dto/submit-snippet-review.dto';
 
 describe('CodeSnippetService', () => {
   const tagIds = [
@@ -64,6 +68,9 @@ describe('CodeSnippetService', () => {
         Promise<unknown>,
         [Prisma.CodeSnippetFindUniqueOrThrowArgs]
       >(),
+    },
+    snippetReview: {
+      create: jest.fn<Promise<unknown>, [Prisma.SnippetReviewCreateArgs]>(),
     },
   };
   const service = new CodeSnippetService(prisma as unknown as PrismaService);
@@ -1021,5 +1028,397 @@ describe('CodeSnippetService', () => {
         );
       },
     );
+  });
+
+  describe('submitSnippetReview', () => {
+    const mentorId = 'mentor-1';
+    const snippetId = 's1';
+    const reviewDto: SubmitSnippetReviewDto = {
+      verdict: ReviewVerdict.NEEDS_IMPROVEMENT,
+      summary: 'Use a Set to reduce duplicate detection to O(n).',
+      strengths: 'Readable function signature.',
+      improvements: 'Avoid nested array scans.',
+      refactoredCode:
+        '  const seen = new Set<number>();\n  return Array.from(seen);\n',
+      inlineComments: [
+        {
+          startLine: 1,
+          endLine: 2,
+          severity: CommentSeverity.WARNING,
+          body: 'This causes O(n^2) time complexity.',
+          suggestedCode: '  const seen = new Set(items);\n',
+        },
+        {
+          startLine: 3,
+          endLine: 3,
+          body: 'Good return statement.',
+        },
+      ],
+    };
+    const underReviewSnippet = {
+      code: 'function findDuplicates(items) {\n  return items.filter((x, i) => items.indexOf(x) !== i);\n}',
+      status: SnippetStatus.UNDER_REVIEW,
+      authorId: 'u1',
+      assignedMentorId: mentorId,
+    };
+    const createdReview = {
+      id: 'review-1',
+      snippetId,
+      mentorId,
+      verdict: reviewDto.verdict,
+      summary: reviewDto.summary,
+      strengths: reviewDto.strengths ?? null,
+      improvements: reviewDto.improvements ?? null,
+      refactoredCode: reviewDto.refactoredCode ?? null,
+      createdAt: new Date('2026-11-29T12:00:00Z'),
+      updatedAt: new Date('2026-11-29T12:00:00Z'),
+      mentor: {
+        id: mentorId,
+        firstName: 'Sara',
+        lastName: 'Ahmed',
+        avatarUrl: null,
+      },
+      inlineComments: [
+        {
+          id: 'comment-1',
+          reviewId: 'review-1',
+          startLine: 1,
+          endLine: 2,
+          severity: CommentSeverity.WARNING,
+          body: 'This causes O(n^2) time complexity.',
+          suggestedCode: '  const seen = new Set(items);\n',
+          createdAt: new Date('2026-11-29T12:00:00Z'),
+          updatedAt: new Date('2026-11-29T12:00:00Z'),
+        },
+        {
+          id: 'comment-2',
+          reviewId: 'review-1',
+          startLine: 3,
+          endLine: 3,
+          severity: CommentSeverity.SUGGESTION,
+          body: 'Good return statement.',
+          suggestedCode: null,
+          createdAt: new Date('2026-11-29T12:00:00Z'),
+          updatedAt: new Date('2026-11-29T12:00:00Z'),
+        },
+      ],
+    };
+
+    beforeEach(() => {
+      prisma.mentorProfile.findUnique.mockResolvedValue({
+        approvalStatus: MentorApprovalStatus.APPROVED,
+      });
+      prisma.codeSnippet.findUnique.mockResolvedValue(underReviewSnippet);
+      prisma.codeSnippet.updateMany.mockResolvedValue({ count: 1 });
+      prisma.snippetReview.create.mockResolvedValue(createdReview);
+    });
+
+    it('atomically completes the snippet and creates the review with inline comments', async () => {
+      const now = new Date('2026-11-29T12:00:00Z');
+      jest.useFakeTimers({ now });
+
+      const result = await service.submitSnippetReview(
+        mentorId,
+        snippetId,
+        reviewDto,
+      );
+
+      expect(prisma.mentorProfile.findUnique).toHaveBeenCalledWith({
+        where: { userId: mentorId },
+        select: { approvalStatus: true },
+      });
+      expect(prisma.codeSnippet.findUnique).toHaveBeenCalledWith({
+        where: { id: snippetId },
+        select: {
+          code: true,
+          status: true,
+          authorId: true,
+          assignedMentorId: true,
+        },
+      });
+      expect(prisma.codeSnippet.updateMany).toHaveBeenCalledWith({
+        where: {
+          id: snippetId,
+          assignedMentorId: mentorId,
+          status: SnippetStatus.UNDER_REVIEW,
+        },
+        data: {
+          status: SnippetStatus.COMPLETED,
+          completedAt: now,
+        },
+      });
+      expect(prisma.snippetReview.create).toHaveBeenCalledWith({
+        data: {
+          snippetId,
+          mentorId,
+          verdict: reviewDto.verdict,
+          summary: reviewDto.summary,
+          strengths: reviewDto.strengths,
+          improvements: reviewDto.improvements,
+          refactoredCode: reviewDto.refactoredCode,
+          inlineComments: {
+            create: [
+              {
+                startLine: 1,
+                endLine: 2,
+                severity: CommentSeverity.WARNING,
+                body: 'This causes O(n^2) time complexity.',
+                suggestedCode: '  const seen = new Set(items);\n',
+              },
+              {
+                startLine: 3,
+                endLine: 3,
+                severity: CommentSeverity.SUGGESTION,
+                body: 'Good return statement.',
+                suggestedCode: null,
+              },
+            ],
+          },
+        },
+        include: snippetReviewInclude,
+      });
+      expect(result).toEqual({
+        message: 'Code snippet review submitted successfully',
+        data: createdReview,
+      });
+    });
+
+    it('submits a minimal review with null optional fields and no inline comments', async () => {
+      const minimalReview = {
+        ...createdReview,
+        verdict: ReviewVerdict.GOOD,
+        summary: 'Looks great!',
+        strengths: null,
+        improvements: null,
+        refactoredCode: null,
+        inlineComments: [],
+      };
+      prisma.snippetReview.create.mockResolvedValue(minimalReview);
+
+      const result = await service.submitSnippetReview(mentorId, snippetId, {
+        verdict: ReviewVerdict.GOOD,
+        summary: 'Looks great!',
+      });
+
+      expect(prisma.snippetReview.create).toHaveBeenCalledWith({
+        data: {
+          snippetId,
+          mentorId,
+          verdict: ReviewVerdict.GOOD,
+          summary: 'Looks great!',
+          strengths: null,
+          improvements: null,
+          refactoredCode: null,
+          inlineComments: {
+            create: [],
+          },
+        },
+        include: snippetReviewInclude,
+      });
+      expect(result).toEqual({
+        message: 'Code snippet review submitted successfully',
+        data: minimalReview,
+      });
+    });
+
+    it('supports CRLF line endings when validating inline comment line bounds', async () => {
+      prisma.codeSnippet.findUnique.mockResolvedValue({
+        ...underReviewSnippet,
+        code: 'line 1\r\nline 2\r\nline 3',
+      });
+
+      await expect(
+        service.submitSnippetReview(mentorId, snippetId, reviewDto),
+      ).resolves.toMatchObject({
+        message: 'Code snippet review submitted successfully',
+      });
+    });
+
+    it('rejects a mentor who has not submitted a mentor application', async () => {
+      prisma.mentorProfile.findUnique.mockResolvedValue(null);
+
+      await expect(
+        service.submitSnippetReview(mentorId, snippetId, reviewDto),
+      ).rejects.toThrow(
+        new ForbiddenException(
+          'Submit your mentor application before submitting reviews',
+        ),
+      );
+      expect(prisma.codeSnippet.findUnique).not.toHaveBeenCalled();
+      expect(prisma.snippetReview.create).not.toHaveBeenCalled();
+    });
+
+    it('rejects a mentor whose application is still pending', async () => {
+      prisma.mentorProfile.findUnique.mockResolvedValue({
+        approvalStatus: MentorApprovalStatus.PENDING,
+      });
+
+      await expect(
+        service.submitSnippetReview(mentorId, snippetId, reviewDto),
+      ).rejects.toThrow(
+        new ForbiddenException(
+          'Your mentor application must be approved before submitting reviews',
+        ),
+      );
+      expect(prisma.codeSnippet.findUnique).not.toHaveBeenCalled();
+    });
+
+    it('rejects a mentor whose application was rejected', async () => {
+      prisma.mentorProfile.findUnique.mockResolvedValue({
+        approvalStatus: MentorApprovalStatus.REJECTED,
+      });
+
+      await expect(
+        service.submitSnippetReview(mentorId, snippetId, reviewDto),
+      ).rejects.toThrow(
+        new ForbiddenException(
+          'Your mentor application was rejected and you cannot submit reviews',
+        ),
+      );
+      expect(prisma.codeSnippet.findUnique).not.toHaveBeenCalled();
+    });
+
+    it('throws NotFoundException when snippet does not exist', async () => {
+      prisma.codeSnippet.findUnique.mockResolvedValue(null);
+
+      await expect(
+        service.submitSnippetReview(mentorId, snippetId, reviewDto),
+      ).rejects.toThrow(new NotFoundException('Code snippet not found'));
+      expect(prisma.codeSnippet.updateMany).not.toHaveBeenCalled();
+      expect(prisma.snippetReview.create).not.toHaveBeenCalled();
+    });
+
+    it('rejects reviewing own code snippet', async () => {
+      prisma.codeSnippet.findUnique.mockResolvedValue({
+        ...underReviewSnippet,
+        authorId: mentorId,
+      });
+
+      await expect(
+        service.submitSnippetReview(mentorId, snippetId, reviewDto),
+      ).rejects.toThrow(
+        new ForbiddenException('You cannot review your own code snippet'),
+      );
+      expect(prisma.codeSnippet.updateMany).not.toHaveBeenCalled();
+    });
+
+    it.each([SnippetStatus.UNDER_REVIEW, SnippetStatus.COMPLETED])(
+      'rejects submitting a review for a snippet (%s) assigned to another mentor',
+      async (status) => {
+        prisma.codeSnippet.findUnique.mockResolvedValue({
+          ...underReviewSnippet,
+          status,
+          assignedMentorId: 'other-mentor',
+        });
+
+        await expect(
+          service.submitSnippetReview(mentorId, snippetId, reviewDto),
+        ).rejects.toThrow(
+          new ForbiddenException(
+            'You can only submit a review for a code snippet assigned to you',
+          ),
+        );
+        expect(prisma.codeSnippet.updateMany).not.toHaveBeenCalled();
+      },
+    );
+
+    it.each([mentorId, null])(
+      'throws ConflictException when snippet is already completed (assignedMentorId=%s)',
+      async (assignedMentorId) => {
+        prisma.codeSnippet.findUnique.mockResolvedValue({
+          ...underReviewSnippet,
+          status: SnippetStatus.COMPLETED,
+          assignedMentorId,
+        });
+
+        await expect(
+          service.submitSnippetReview(mentorId, snippetId, reviewDto),
+        ).rejects.toThrow(
+          new ConflictException(
+            'A review has already been submitted for this code snippet',
+          ),
+        );
+        expect(prisma.codeSnippet.updateMany).not.toHaveBeenCalled();
+      },
+    );
+
+    it.each([
+      { status: SnippetStatus.DRAFT, assignedMentorId: null },
+      { status: SnippetStatus.PENDING_AI, assignedMentorId: null },
+      { status: SnippetStatus.AWAITING_MENTOR, assignedMentorId: null },
+      { status: SnippetStatus.REJECTED, assignedMentorId: null },
+      { status: SnippetStatus.UNDER_REVIEW, assignedMentorId: null },
+    ])(
+      'throws ConflictException when snippet is not claimed and under review (%p)',
+      async ({ status, assignedMentorId }) => {
+        prisma.codeSnippet.findUnique.mockResolvedValue({
+          ...underReviewSnippet,
+          status,
+          assignedMentorId,
+        });
+
+        await expect(
+          service.submitSnippetReview(mentorId, snippetId, reviewDto),
+        ).rejects.toThrow(
+          new ConflictException(
+            'Code snippet must be claimed and under review before submitting a review',
+          ),
+        );
+        expect(prisma.codeSnippet.updateMany).not.toHaveBeenCalled();
+      },
+    );
+
+    it('rejects inline comments whose line range exceeds the snippet line count', async () => {
+      await expect(
+        service.submitSnippetReview(mentorId, snippetId, {
+          ...reviewDto,
+          inlineComments: [
+            {
+              startLine: 2,
+              endLine: 4,
+              body: 'Out of bounds line reference',
+            },
+          ],
+        }),
+      ).rejects.toThrow(
+        new BadRequestException(
+          'Inline comment line range (2-4) exceeds snippet line count (3)',
+        ),
+      );
+      expect(prisma.codeSnippet.updateMany).not.toHaveBeenCalled();
+      expect(prisma.snippetReview.create).not.toHaveBeenCalled();
+    });
+
+    it('throws ConflictException if the snippet state changed concurrently before completion', async () => {
+      prisma.codeSnippet.updateMany.mockResolvedValue({ count: 0 });
+
+      await expect(
+        service.submitSnippetReview(mentorId, snippetId, reviewDto),
+      ).rejects.toThrow(
+        new ConflictException('Code snippet is no longer under review by you'),
+      );
+      expect(prisma.snippetReview.create).not.toHaveBeenCalled();
+    });
+
+    it('maps Prisma P2002 unique violation to ConflictException', async () => {
+      prisma.snippetReview.create.mockRejectedValue(databaseError('P2002'));
+
+      await expect(
+        service.submitSnippetReview(mentorId, snippetId, reviewDto),
+      ).rejects.toThrow(
+        new ConflictException(
+          'A review has already been submitted for this code snippet',
+        ),
+      );
+    });
+
+    it('propagates unrelated database failures', async () => {
+      const error = new Error('Database unavailable');
+      prisma.snippetReview.create.mockRejectedValue(error);
+
+      await expect(
+        service.submitSnippetReview(mentorId, snippetId, reviewDto),
+      ).rejects.toBe(error);
+    });
   });
 });

@@ -33,3 +33,12 @@ export const snippetDetailInclude = {
     select: snippetAuthorSelect,
   },
 } satisfies Prisma.CodeSnippetInclude;
+
+export const snippetReviewInclude = {
+  mentor: {
+    select: snippetAuthorSelect,
+  },
+  inlineComments: {
+    orderBy: [{ startLine: 'asc' }, { endLine: 'asc' }, { createdAt: 'asc' }],
+  },
+} satisfies Prisma.SnippetReviewInclude;

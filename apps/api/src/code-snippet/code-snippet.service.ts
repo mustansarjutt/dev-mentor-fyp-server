@@ -1,4 +1,5 @@
 import {
+  CommentSeverity,
   MentorApprovalStatus,
   Prisma,
   PrismaService,
@@ -23,12 +24,17 @@ import {
   claimedSnippetInclude,
   mentorSnippetInclude,
   snippetDetailInclude,
+  snippetReviewInclude,
   snippetTagsInclude,
 } from './code-snippet.select';
 import { CreateCodeSnippetDto } from './dto/create-code-snippet.dto';
 import { GetClaimedSnippetsQueryDto } from './dto/get-claimed-snippets-query.dto';
 import { GetMentorSnippetsQueryDto } from './dto/get-mentor-snippets-query.dto';
 import { GetUserCodeSnippetsQueryDto } from './dto/get-user-snippets-query.dto';
+import {
+  ReviewInlineCommentDto,
+  SubmitSnippetReviewDto,
+} from './dto/submit-snippet-review.dto';
 
 @Injectable()
 export class CodeSnippetService {
@@ -281,6 +287,125 @@ export class CodeSnippetService {
     };
   }
 
+  async submitSnippetReview(
+    mentorId: string,
+    snippetId: string,
+    dto: SubmitSnippetReviewDto,
+  ) {
+    const inlineComments = dto.inlineComments ?? [];
+
+    try {
+      const review = await this.prisma.$transaction(async (tx) => {
+        await this.assertApprovedMentor(tx, mentorId, {
+          before: 'submitting reviews',
+          cannot: 'submit reviews',
+        });
+
+        const existing = await tx.codeSnippet.findUnique({
+          where: { id: snippetId },
+          select: {
+            code: true,
+            status: true,
+            authorId: true,
+            assignedMentorId: true,
+          },
+        });
+
+        if (!existing) {
+          throw new NotFoundException('Code snippet not found');
+        }
+
+        if (existing.authorId === mentorId) {
+          throw new ForbiddenException(
+            'You cannot review your own code snippet',
+          );
+        }
+
+        if (
+          existing.assignedMentorId !== null &&
+          existing.assignedMentorId !== mentorId
+        ) {
+          throw new ForbiddenException(
+            'You can only submit a review for a code snippet assigned to you',
+          );
+        }
+
+        if (existing.status === SnippetStatus.COMPLETED) {
+          throw new ConflictException(
+            'A review has already been submitted for this code snippet',
+          );
+        }
+
+        if (
+          existing.status !== SnippetStatus.UNDER_REVIEW ||
+          existing.assignedMentorId !== mentorId
+        ) {
+          throw new ConflictException(
+            'Code snippet must be claimed and under review before submitting a review',
+          );
+        }
+
+        this.assertValidInlineCommentLines(existing.code, inlineComments);
+
+        const completedAt = new Date();
+        const { count } = await tx.codeSnippet.updateMany({
+          where: {
+            id: snippetId,
+            assignedMentorId: mentorId,
+            status: SnippetStatus.UNDER_REVIEW,
+          },
+          data: {
+            status: SnippetStatus.COMPLETED,
+            completedAt,
+          },
+        });
+
+        if (count === 0) {
+          throw new ConflictException(
+            'Code snippet is no longer under review by you',
+          );
+        }
+
+        return tx.snippetReview.create({
+          data: {
+            snippetId,
+            mentorId,
+            verdict: dto.verdict,
+            summary: dto.summary,
+            strengths: dto.strengths ?? null,
+            improvements: dto.improvements ?? null,
+            refactoredCode: dto.refactoredCode ?? null,
+            inlineComments: {
+              create: inlineComments.map((comment) => ({
+                startLine: comment.startLine,
+                endLine: comment.endLine,
+                severity: comment.severity ?? CommentSeverity.SUGGESTION,
+                body: comment.body,
+                suggestedCode: comment.suggestedCode ?? null,
+              })),
+            },
+          },
+          include: snippetReviewInclude,
+        });
+      });
+
+      return {
+        message: 'Code snippet review submitted successfully',
+        data: review,
+      };
+    } catch (error) {
+      if (
+        error instanceof Prisma.PrismaClientKnownRequestError &&
+        error.code === 'P2002'
+      ) {
+        throw new ConflictException(
+          'A review has already been submitted for this code snippet',
+        );
+      }
+      throw error;
+    }
+  }
+
   async getMentorSnippets(
     mentorId: string,
     { page = 1, limit = 10, language, tagId }: GetMentorSnippetsQueryDto,
@@ -456,6 +581,34 @@ export class CodeSnippetService {
       ...snippet,
       tags: snippet.tags.map(({ tag, source }) => ({ ...tag, source })),
     };
+  }
+
+  private assertValidInlineCommentLines(
+    code: string,
+    inlineComments: Pick<ReviewInlineCommentDto, 'startLine' | 'endLine'>[],
+  ) {
+    if (inlineComments.length === 0) return;
+
+    const totalLines = code.split(/\r?\n/).length;
+
+    for (const comment of inlineComments) {
+      if (
+        !Number.isInteger(comment.startLine) ||
+        !Number.isInteger(comment.endLine) ||
+        comment.startLine < 1 ||
+        comment.endLine < comment.startLine
+      ) {
+        throw new BadRequestException(
+          `Invalid inline comment line range (${comment.startLine}-${comment.endLine})`,
+        );
+      }
+
+      if (comment.endLine > totalLines) {
+        throw new BadRequestException(
+          `Inline comment line range (${comment.startLine}-${comment.endLine}) exceeds snippet line count (${totalLines})`,
+        );
+      }
+    }
   }
 
   private async assertValidTagIds(tagIds: string[]) {
