@@ -23,9 +23,11 @@ import {
 } from './code-snippet.constants';
 import {
   claimedSnippetInclude,
+  claimedSnippetListInclude,
   mentorSnippetInclude,
   snippetDetailInclude,
   snippetReviewInclude,
+  userSnippetListInclude,
 } from './code-snippet.select';
 import { CodeSnippetService } from './code-snippet.service';
 import { CreateCodeSnippetDto } from './dto/create-code-snippet.dto';
@@ -295,6 +297,67 @@ describe('CodeSnippetService', () => {
       await expect(service.deleteCodeSnippet('u1', 's1')).rejects.toThrow(
         new ConflictException('Cannot delete a completed snippet'),
       );
+    });
+  });
+
+  describe('getUserCodeSnippets', () => {
+    const reviewedSummary = {
+      id: 'review-1',
+      verdict: ReviewVerdict.GOOD,
+      createdAt: new Date('2026-11-29T12:00:00Z'),
+    };
+    const unreviewedSnippet = {
+      ...savedSnippet,
+      status: SnippetStatus.AWAITING_MENTOR,
+      review: null,
+    };
+    const reviewedSnippet = {
+      ...savedSnippet,
+      id: 's2',
+      status: SnippetStatus.COMPLETED,
+      completedAt: new Date('2026-11-29T12:00:00Z'),
+      review: reviewedSummary,
+    };
+
+    it('returns paginated user snippets with lightweight review summary for reviewed snippets and null for unreviewed snippets', async () => {
+      prisma.codeSnippet.findMany.mockResolvedValue([
+        reviewedSnippet,
+        unreviewedSnippet,
+      ]);
+      prisma.codeSnippet.count.mockResolvedValue(2);
+
+      const result = await service.getUserCodeSnippets('u1', {});
+
+      expect(prisma.codeSnippet.findMany).toHaveBeenCalledWith({
+        where: { authorId: 'u1' },
+        skip: 0,
+        take: 10,
+        orderBy: { createdAt: 'desc' },
+        include: userSnippetListInclude,
+      });
+      expect(prisma.codeSnippet.count).toHaveBeenCalledWith({
+        where: { authorId: 'u1' },
+      });
+      expect(result).toEqual({
+        data: [
+          {
+            ...reviewedSnippet,
+            tags: tags.map((tag) => ({ ...tag, source: TagSource.USER })),
+            review: reviewedSummary,
+          },
+          {
+            ...unreviewedSnippet,
+            tags: tags.map((tag) => ({ ...tag, source: TagSource.USER })),
+            review: null,
+          },
+        ],
+        meta: {
+          total: 2,
+          page: 1,
+          limit: 10,
+          totalPages: 1,
+        },
+      });
     });
   });
 
@@ -772,6 +835,7 @@ describe('CodeSnippetService', () => {
         lastName: 'Khan',
         avatarUrl: null,
       },
+      review: null,
     };
 
     beforeEach(() => {
@@ -792,7 +856,7 @@ describe('CodeSnippetService', () => {
         skip: 0,
         take: 10,
         orderBy: [{ claimedAt: 'desc' }, { updatedAt: 'desc' }],
-        include: mentorSnippetInclude,
+        include: claimedSnippetListInclude,
       });
       expect(prisma.codeSnippet.count).toHaveBeenCalledWith({
         where: expectedWhere,
@@ -814,7 +878,17 @@ describe('CodeSnippetService', () => {
     });
 
     it('filters by status and applies custom pagination', async () => {
-      prisma.codeSnippet.findMany.mockResolvedValue([]);
+      const completedSnippet = {
+        ...claimedSnippet,
+        status: SnippetStatus.COMPLETED,
+        completedAt: new Date('2026-10-28T11:00:00Z'),
+        review: {
+          id: 'review-1',
+          verdict: ReviewVerdict.NEEDS_IMPROVEMENT,
+          createdAt: new Date('2026-10-28T11:00:00Z'),
+        },
+      };
+      prisma.codeSnippet.findMany.mockResolvedValue([completedSnippet]);
       prisma.codeSnippet.count.mockResolvedValue(12);
 
       const result = await service.getClaimedSnippets(mentorId, {
@@ -833,13 +907,18 @@ describe('CodeSnippetService', () => {
         skip: 5,
         take: 5,
         orderBy: [{ claimedAt: 'desc' }, { updatedAt: 'desc' }],
-        include: mentorSnippetInclude,
+        include: claimedSnippetListInclude,
       });
       expect(prisma.codeSnippet.count).toHaveBeenCalledWith({
         where: expectedWhere,
       });
       expect(result).toEqual({
-        data: [],
+        data: [
+          {
+            ...completedSnippet,
+            tags: tags.map((tag) => ({ ...tag, source: TagSource.USER })),
+          },
+        ],
         meta: {
           total: 12,
           page: 2,
@@ -898,9 +977,47 @@ describe('CodeSnippetService', () => {
         avatarUrl: null,
       },
       assignedMentor: null,
+      review: null,
+    };
+    const completedReview = {
+      id: 'review-1',
+      snippetId,
+      mentorId: mentorUser.id,
+      verdict: ReviewVerdict.NEEDS_IMPROVEMENT,
+      summary: 'Use a Set for O(n) duplicate detection.',
+      strengths: 'Clear function naming.',
+      improvements: 'Avoid indexOf inside filter.',
+      refactoredCode: 'const seen = new Set(items);',
+      createdAt: new Date('2026-11-29T12:00:00Z'),
+      updatedAt: new Date('2026-11-29T12:00:00Z'),
+      mentor: {
+        id: mentorUser.id,
+        firstName: 'Sara',
+        lastName: 'Ahmed',
+        avatarUrl: null,
+      },
+      inlineComments: [
+        {
+          id: 'comment-1',
+          reviewId: 'review-1',
+          startLine: 1,
+          endLine: 2,
+          severity: CommentSeverity.WARNING,
+          body: 'O(n^2) scan.',
+          suggestedCode: 'const seen = new Set(items);',
+          createdAt: new Date('2026-11-29T12:00:00Z'),
+          updatedAt: new Date('2026-11-29T12:00:00Z'),
+        },
+      ],
     };
 
-    it('returns the snippet with flattened tags and participants for its junior author', async () => {
+    it('includes full review details in snippetDetailInclude', () => {
+      expect(snippetDetailInclude.review).toEqual({
+        include: snippetReviewInclude,
+      });
+    });
+
+    it('returns the snippet with flattened tags, participants, and null review when unreviewed for its junior author', async () => {
       prisma.codeSnippet.findFirst.mockResolvedValue(detailSnippet);
 
       const result = await service.getCodeSnippetById(juniorUser, snippetId);
@@ -914,6 +1031,28 @@ describe('CodeSnippetService', () => {
         data: {
           ...detailSnippet,
           tags: tags.map((tag) => ({ ...tag, source: TagSource.USER })),
+          review: null,
+        },
+      });
+    });
+
+    it('returns full review details for a completed snippet to its junior author', async () => {
+      const reviewedDetailSnippet = {
+        ...detailSnippet,
+        status: SnippetStatus.COMPLETED,
+        assignedMentorId: mentorUser.id,
+        assignedMentor: completedReview.mentor,
+        review: completedReview,
+      };
+      prisma.codeSnippet.findFirst.mockResolvedValue(reviewedDetailSnippet);
+
+      const result = await service.getCodeSnippetById(juniorUser, snippetId);
+
+      expect(result).toEqual({
+        data: {
+          ...reviewedDetailSnippet,
+          tags: tags.map((tag) => ({ ...tag, source: TagSource.USER })),
+          review: completedReview,
         },
       });
     });
@@ -926,17 +1065,13 @@ describe('CodeSnippetService', () => {
       ).rejects.toThrow(new NotFoundException('Code snippet not found'));
     });
 
-    it('allows a mentor to view a snippet already assigned to them without checking approval', async () => {
+    it('allows a mentor to view a completed snippet assigned to them with full review details without checking approval', async () => {
       const assignedSnippet = {
         ...detailSnippet,
-        status: SnippetStatus.UNDER_REVIEW,
+        status: SnippetStatus.COMPLETED,
         assignedMentorId: mentorUser.id,
-        assignedMentor: {
-          id: mentorUser.id,
-          firstName: 'Sara',
-          lastName: 'Ahmed',
-          avatarUrl: null,
-        },
+        assignedMentor: completedReview.mentor,
+        review: completedReview,
       };
       prisma.codeSnippet.findUnique.mockResolvedValue(assignedSnippet);
 
@@ -951,6 +1086,7 @@ describe('CodeSnippetService', () => {
         data: {
           ...assignedSnippet,
           tags: tags.map((tag) => ({ ...tag, source: TagSource.USER })),
+          review: completedReview,
         },
       });
     });

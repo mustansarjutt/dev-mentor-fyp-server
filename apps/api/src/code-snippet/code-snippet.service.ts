@@ -22,10 +22,12 @@ import {
 } from './code-snippet.constants';
 import {
   claimedSnippetInclude,
+  claimedSnippetListInclude,
   mentorSnippetInclude,
   snippetDetailInclude,
   snippetReviewInclude,
   snippetTagsInclude,
+  userSnippetListInclude,
 } from './code-snippet.select';
 import { CreateCodeSnippetDto } from './dto/create-code-snippet.dto';
 import { GetClaimedSnippetsQueryDto } from './dto/get-claimed-snippets-query.dto';
@@ -142,7 +144,7 @@ export class CodeSnippetService {
         orderBy: {
           createdAt: 'desc',
         },
-        include: snippetTagsInclude,
+        include: userSnippetListInclude,
       }),
       this.prisma.codeSnippet.count({ where }),
     ]);
@@ -464,7 +466,7 @@ export class CodeSnippetService {
         skip,
         take: limit,
         orderBy: [{ claimedAt: 'desc' }, { updatedAt: 'desc' }],
-        include: mentorSnippetInclude,
+        include: claimedSnippetListInclude,
       }),
       this.prisma.codeSnippet.count({ where }),
     ]);
