@@ -1,8 +1,10 @@
 import { IsEmail, IsNotEmpty, IsString, MaxLength } from 'class-validator';
-import { NormalizeEmail } from './normalize-email.transform';
+import { Transform } from 'class-transformer';
 
 export class LoginDto {
-  @NormalizeEmail()
+  @Transform(({ value }) =>
+    typeof value === 'string' ? value.trim().toLowerCase() : value,
+  )
   @IsEmail()
   email: string;
 

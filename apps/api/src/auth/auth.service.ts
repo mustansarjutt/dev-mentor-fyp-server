@@ -22,14 +22,12 @@ import {
   PASSWORD_RESET_PATH,
   PASSWORD_RESET_TTL_SECONDS,
 } from './auth.constants';
-import {
-  ChangePasswordDto,
-  ForgotPasswordDto,
-  LoginDto,
-  RegisterDto,
-  ResetPasswordDto,
-  VerifyOtpDto,
-} from './dto';
+import { ChangePasswordDto } from './dto/change-password.dto';
+import { ForgotPasswordDto } from './dto/forgot-password.dto';
+import { LoginDto } from './dto/login.dto';
+import { RegisterDto } from './dto/register.dto';
+import { ResetPasswordDto } from './dto/reset-password.dto';
+import { VerifyOtpDto } from './dto/verify-otp.dto';
 import { authUserSelect } from './auth.constants';
 import type { JwtPayload } from './auth.types';
 import { OtpService } from './otp.service';

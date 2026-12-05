@@ -12,7 +12,9 @@ import {
   Query,
 } from '@nestjs/common';
 import { CodeSnippetService } from './code-snippet.service';
-import { CurrentUser, Roles, type AuthUser } from '../auth';
+import { CurrentUser } from '../auth/decorators/current-user.decorator';
+import { Roles } from '../auth/decorators/roles.decorator';
+import type { AuthUser } from '../auth/auth.types';
 import { CreateCodeSnippetDto } from './dto/create-code-snippet.dto';
 import { GetClaimedSnippetsQueryDto } from './dto/get-claimed-snippets-query.dto';
 import { GetMentorSnippetsQueryDto } from './dto/get-mentor-snippets-query.dto';

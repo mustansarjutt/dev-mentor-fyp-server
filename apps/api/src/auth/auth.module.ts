@@ -7,7 +7,8 @@ import { authConfig } from './auth.config';
 import { AuthCookieService } from './auth-cookie.service';
 import { AuthController } from './auth.controller';
 import { AuthService } from './auth.service';
-import { JwtAuthGuard, RolesGuard } from './guards';
+import { JwtAuthGuard } from './guards/jwt-auth.guard';
+import { RolesGuard } from './guards/roles.guard';
 import { OtpService } from './otp.service';
 import { PasswordResetService } from './password-reset.service';
 

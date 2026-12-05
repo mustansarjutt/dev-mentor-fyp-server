@@ -23,24 +23,26 @@ import {
 } from '../code-snippet.constants';
 
 export class ReviewInlineCommentDto {
-  @Transform(({ value }) => value?.trim())
+  @Transform(({ value }) => (typeof value === 'string' ? value.trim() : value))
   @Type(() => Number)
   @IsInt()
   @Min(1)
   startLine: number;
 
-  @Transform(({ value }) => value?.trim())
+  @Transform(({ value }) => (typeof value === 'string' ? value.trim() : value))
   @Type(() => Number)
   @IsInt()
   @Min(1)
   endLine: number;
 
   @IsOptional()
-  @Transform(({ value }) => value?.trim())
+  @Transform(({ value }) =>
+    typeof value === 'string' ? value.trim().toUpperCase() : value,
+  )
   @IsEnum(CommentSeverity)
   severity?: CommentSeverity;
 
-  @Transform(({ value }) => value?.trim()?.toUpperCase())
+  @Transform(({ value }) => (typeof value === 'string' ? value.trim() : value))
   @IsString()
   @IsNotEmpty()
   @MaxLength(MAX_INLINE_COMMENT_BODY_LENGTH)
@@ -53,24 +55,26 @@ export class ReviewInlineCommentDto {
 }
 
 export class SubmitSnippetReviewDto {
-  @Transform(({ value }) => value?.trim()?.toUpperCase())
+  @Transform(({ value }) =>
+    typeof value === 'string' ? value.trim().toUpperCase() : value,
+  )
   @IsEnum(ReviewVerdict)
   verdict: ReviewVerdict;
 
-  @Transform(({ value }) => value?.trim())
+  @Transform(({ value }) => (typeof value === 'string' ? value.trim() : value))
   @IsString()
   @IsNotEmpty()
   @MaxLength(MAX_REVIEW_SUMMARY_LENGTH)
   summary: string;
 
   @IsOptional()
-  @Transform(({ value }) => value?.trim())
+  @Transform(({ value }) => (typeof value === 'string' ? value.trim() : value))
   @IsString()
   @MaxLength(MAX_REVIEW_SECTION_LENGTH)
   strengths?: string;
 
   @IsOptional()
-  @Transform(({ value }) => value?.trim())
+  @Transform(({ value }) => (typeof value === 'string' ? value.trim() : value))
   @IsString()
   @MaxLength(MAX_REVIEW_SECTION_LENGTH)
   improvements?: string;

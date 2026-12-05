@@ -11,8 +11,9 @@ import {
   Injectable,
   Logger,
 } from '@nestjs/common';
-import type { AuthUser } from '../auth';
-import { MentorApplicationDto, UpdateProfileDto } from './dto';
+import type { AuthUser } from '../auth/auth.types';
+import { MentorApplicationDto } from './dto/mentor-application.dto';
+import { UpdateProfileDto } from './dto/update-profile.dto';
 import { AVATAR_SIZE_PX } from './user.constants';
 import { profileSelect } from './user.select';
 

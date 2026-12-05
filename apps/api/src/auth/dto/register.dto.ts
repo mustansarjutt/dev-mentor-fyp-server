@@ -2,45 +2,52 @@ import { UserRole } from '@app/prisma';
 import { Transform } from 'class-transformer';
 import {
   IsEmail,
-  IsIn,
+  IsEnum,
   IsNotEmpty,
   IsString,
   MaxLength,
+  IsStrongPassword,
 } from 'class-validator';
-import { IsPassword } from './is-password.decorator';
-import { NormalizeEmail } from './normalize-email.transform';
-
-const trim = ({ value }: { value: unknown }) =>
-  typeof value === 'string' ? value.trim() : value;
-
-export const SELF_REGISTER_ROLES = [
-  UserRole.JUNIOR_DEVELOPER,
-  UserRole.SENIOR_MENTOR,
-] as const;
 
 export class RegisterDto {
-  @Transform(trim)
+  @Transform(({ value }) => (typeof value === 'string' ? value.trim() : value))
   @IsString()
   @IsNotEmpty()
   @MaxLength(50)
   firstName: string;
 
-  @Transform(trim)
+  @Transform(({ value }) => (typeof value === 'string' ? value.trim() : value))
   @IsString()
   @IsNotEmpty()
   @MaxLength(50)
   lastName: string;
 
-  @NormalizeEmail()
+  @Transform(({ value }) =>
+    typeof value === 'string' ? value.trim().toLowerCase() : value,
+  )
   @IsEmail()
   @MaxLength(254)
   email: string;
 
-  @IsPassword()
+  @IsStrongPassword(
+    {
+      minLength: 8,
+      minLowercase: 1,
+      minUppercase: 1,
+      minSymbols: 1,
+      minNumbers: 1,
+    },
+    {
+      message:
+        'Password must be at least 8 characters and contain an uppercase letter, a lowercase letter, a number and a special character',
+    },
+  )
+  @MaxLength(72, { message: 'Password must be at most 72 characters' })
   password: string;
 
-  @IsIn(SELF_REGISTER_ROLES, {
-    message: `role must be one of: ${SELF_REGISTER_ROLES.join(', ')}`,
-  })
-  role: (typeof SELF_REGISTER_ROLES)[number];
+  @Transform(({ value }) =>
+    typeof value === 'string' ? value.trim().toUpperCase() : value,
+  )
+  @IsEnum(UserRole)
+  role: UserRole;
 }

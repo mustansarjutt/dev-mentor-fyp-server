@@ -12,15 +12,13 @@ import {
 } from 'class-validator';
 
 export class CreateCodeSnippetDto {
-  @Transform(({ value }: { value: unknown }) =>
-    typeof value === 'string' ? value.trim() : value,
-  )
+  @Transform(({ value }) => (typeof value === 'string' ? value.trim() : value))
   @IsString()
   @IsNotEmpty()
   @MaxLength(150)
   title: string;
 
-  @Transform(({ value }: { value: unknown }) =>
+  @Transform(({ value }) =>
     typeof value === 'string' ? value.trim().toUpperCase() : value,
   )
   @IsEnum(Language)
@@ -31,30 +29,32 @@ export class CreateCodeSnippetDto {
   @MaxLength(2000)
   code: string;
 
-  @Transform(({ value }: { value: unknown }) =>
-    typeof value === 'string' ? value.trim() : value,
-  )
+  @Transform(({ value }) => (typeof value === 'string' ? value.trim() : value))
   @IsString()
   @IsNotEmpty()
   @MaxLength(500)
   description: string;
 
-  @Transform(({ obj }: { obj: { tagIds?: unknown } }) => {
-    // Preserve the input shape; implicit conversion can turn objects into arrays.
-    let value: unknown = obj.tagIds;
+  @Transform(({ value }) => {
     if (typeof value === 'string') {
       try {
-        value = JSON.parse(value) as unknown;
+        const parsed = JSON.parse(value);
+
+        if (Array.isArray(parsed)) {
+          return parsed.map((v) => (typeof v === 'string' ? v.trim() : v));
+        }
+
+        return parsed;
       } catch {
         return value;
       }
     }
 
-    return Array.isArray(value)
-      ? value.map((id: unknown) =>
-          typeof id === 'string' ? id.trim().toLowerCase() : id,
-        )
-      : value;
+    if (Array.isArray(value)) {
+      return value.map((v) => (typeof v === 'string' ? v.trim() : v));
+    }
+
+    return value;
   })
   @IsArray()
   @ArrayMaxSize(5)

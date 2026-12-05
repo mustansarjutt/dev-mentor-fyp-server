@@ -10,7 +10,7 @@ import { Reflector } from '@nestjs/core';
 import { JwtService } from '@nestjs/jwt';
 import { ACCESS_TOKEN_COOKIE } from '../auth.constants';
 import type { AuthenticatedRequest, JwtPayload } from '../auth.types';
-import { IS_PUBLIC_KEY } from '../decorators';
+import { IS_PUBLIC_KEY } from '../decorators/public.decorator';
 
 const INVALID_TOKEN_MESSAGE = 'Invalid or expired access token';
 

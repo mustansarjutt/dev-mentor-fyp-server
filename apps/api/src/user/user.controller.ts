@@ -12,8 +12,11 @@ import {
   UseInterceptors,
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
-import { CurrentUser, Roles, type AuthUser } from '../auth';
-import { MentorApplicationDto, UpdateProfileDto } from './dto';
+import { CurrentUser } from '../auth/decorators/current-user.decorator';
+import { Roles } from '../auth/decorators/roles.decorator';
+import type { AuthUser } from '../auth/auth.types';
+import { MentorApplicationDto } from './dto/mentor-application.dto';
+import { UpdateProfileDto } from './dto/update-profile.dto';
 import { AVATAR_FILE_TYPES, AVATAR_MAX_BYTES } from './user.constants';
 import { UserService } from './user.service';
 

@@ -18,24 +18,13 @@ export class GetMentorSnippetsQueryDto {
   limit?: number;
 
   @IsOptional()
-  @Transform(({ obj }: { obj: { language?: unknown } }) => {
-    const value = obj.language;
-    if (value === undefined) return undefined;
-    if (typeof value !== 'string') return value;
-    const trimmed = value.trim();
-    return trimmed === '' ? undefined : trimmed.toUpperCase();
-  })
+  @Transform(({ value }) =>
+    typeof value === 'string' ? value.trim().toUpperCase() : value,
+  )
   @IsEnum(Language)
   language?: Language;
 
   @IsOptional()
-  @Transform(({ obj }: { obj: { tagId?: unknown } }) => {
-    const value = obj.tagId;
-    if (value === undefined) return undefined;
-    if (typeof value !== 'string') return value;
-    const trimmed = value.trim();
-    return trimmed === '' ? undefined : trimmed.toLowerCase();
-  })
   @IsUUID('4')
   tagId?: string;
 }

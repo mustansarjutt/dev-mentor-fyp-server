@@ -14,11 +14,10 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import type { AuthUser } from '../auth';
+import type { AuthUser } from '../auth/auth.types';
 import {
   DELETABLE_SNIPPET_STATUSES,
   MAX_ACTIVE_MENTOR_CLAIMS,
-  MENTOR_CLAIMED_SNIPPET_STATUSES,
 } from './code-snippet.constants';
 import {
   claimedSnippetInclude,
@@ -457,8 +456,15 @@ export class CodeSnippetService {
 
     const where: Prisma.CodeSnippetWhereInput = {
       assignedMentorId: mentorId,
-      status: status ? status : { in: [...MENTOR_CLAIMED_SNIPPET_STATUSES] },
     };
+
+    if (status) {
+      where.status = status;
+    } else {
+      where.status = {
+        in: [SnippetStatus.COMPLETED, SnippetStatus.UNDER_REVIEW],
+      };
+    }
 
     const [codeSnippets, count] = await Promise.all([
       this.prisma.codeSnippet.findMany({

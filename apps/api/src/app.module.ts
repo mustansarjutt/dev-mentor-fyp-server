@@ -4,9 +4,9 @@ import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import { AppController } from './app.controller';
 import { AppService } from './app.service';
-import { AuthModule } from './auth';
+import { AuthModule } from './auth/auth.module';
 import { appConfig } from './config';
-import { UserModule } from './user';
+import { UserModule } from './user/user.module';
 import { CodeSnippetModule } from './code-snippet/code-snippet.module';
 import { ReadonlyModules } from './readonly-modules/readonly.module';
 
