@@ -1,26 +1,11 @@
+import { PaginationQueryDto, trimToUpperCase } from '@app/common';
 import { Language } from '@app/prisma';
-import { Transform, Type } from 'class-transformer';
-import { IsEnum, IsInt, IsOptional, IsUUID, Max, Min } from 'class-validator';
+import { Transform } from 'class-transformer';
+import { IsEnum, IsOptional, IsUUID } from 'class-validator';
 
-export class GetMentorSnippetsQueryDto {
+export class GetMentorSnippetsQueryDto extends PaginationQueryDto {
   @IsOptional()
-  @Type(() => Number)
-  @IsInt()
-  @Min(1)
-  @Max(100_000)
-  page?: number;
-
-  @IsOptional()
-  @Type(() => Number)
-  @IsInt()
-  @Min(1)
-  @Max(100)
-  limit?: number;
-
-  @IsOptional()
-  @Transform(({ value }) =>
-    typeof value === 'string' ? value.trim().toUpperCase() : value,
-  )
+  @Transform(trimToUpperCase)
   @IsEnum(Language)
   language?: Language;
 

@@ -1,7 +1,7 @@
 import { PrismaService } from '@app/prisma';
 import { RedisService } from '@app/redis';
 import { Injectable, Logger } from '@nestjs/common';
-import { GetTagsQueryDto } from './dto';
+import { GetTagsQueryDto } from './dto/get-tags-query.dto';
 
 const TAGS_CACHE_KEY = 'tags:catalog';
 const TAGS_CACHE_TTL_SECONDS = 300;

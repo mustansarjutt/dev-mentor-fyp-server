@@ -1,3 +1,4 @@
+import { trim } from '@app/common';
 import { applyDecorators } from '@nestjs/common';
 import { Transform } from 'class-transformer';
 import {
@@ -11,11 +12,6 @@ import {
   MaxLength,
   Min,
 } from 'class-validator';
-
-export const trim = ({ value }: { value: unknown }) =>
-  typeof value === 'string' ? value.trim() : value;
-
-export const isProvided = (_dto: object, value: unknown) => value !== undefined;
 
 export function IsGithubProfileUrl() {
   return applyDecorators(

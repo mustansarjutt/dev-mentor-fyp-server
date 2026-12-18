@@ -1,6 +1,6 @@
 import { Controller, Get, Query } from '@nestjs/common';
-import { Public } from '../../auth';
-import { GetTagsQueryDto } from './dto';
+import { Public } from '../../auth/decorators/public.decorator';
+import { GetTagsQueryDto } from './dto/get-tags-query.dto';
 import { TagsService } from './tags.service';
 
 @Controller('readonly/tags')

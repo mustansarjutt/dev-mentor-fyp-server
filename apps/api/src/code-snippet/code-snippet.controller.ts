@@ -8,22 +8,28 @@ import {
   HttpStatus,
   Param,
   ParseUUIDPipe,
+  Patch,
   Post,
   Query,
 } from '@nestjs/common';
 import { CodeSnippetService } from './code-snippet.service';
+import { SnippetReviewService } from './snippet-review.service';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { Roles } from '../auth/decorators/roles.decorator';
 import type { AuthUser } from '../auth/auth.types';
 import { CreateCodeSnippetDto } from './dto/create-code-snippet.dto';
 import { GetClaimedSnippetsQueryDto } from './dto/get-claimed-snippets-query.dto';
 import { GetMentorSnippetsQueryDto } from './dto/get-mentor-snippets-query.dto';
-import { GetUserCodeSnippetsQueryDto } from './dto/get-user-snippets-query.dto';
+import { GetMyCodeSnippetsQueryDto } from './dto/get-my-code-snippets-query.dto';
 import { SubmitSnippetReviewDto } from './dto/submit-snippet-review.dto';
+import { UpdateCodeSnippetDto } from './dto/update-code-snippet.dto';
 
 @Controller('code-snippet')
 export class CodeSnippetController {
-  constructor(private readonly codeSnippetService: CodeSnippetService) {}
+  constructor(
+    private readonly codeSnippetService: CodeSnippetService,
+    private readonly snippetReviewService: SnippetReviewService,
+  ) {}
 
   @Roles(UserRole.JUNIOR_DEVELOPER)
   @Post()
@@ -32,6 +38,26 @@ export class CodeSnippetController {
     @Body() dto: CreateCodeSnippetDto,
   ) {
     return this.codeSnippetService.createCodeSnippet(userId, dto);
+  }
+
+  @Roles(UserRole.JUNIOR_DEVELOPER)
+  @Patch(':id')
+  updateCodeSnippet(
+    @CurrentUser('id') userId: string,
+    @Param('id', new ParseUUIDPipe({ version: '4' })) snippetId: string,
+    @Body() dto: UpdateCodeSnippetDto,
+  ) {
+    return this.codeSnippetService.updateCodeSnippet(userId, snippetId, dto);
+  }
+
+  @Roles(UserRole.JUNIOR_DEVELOPER)
+  @Post(':id/submit')
+  @HttpCode(HttpStatus.OK)
+  submitCodeSnippet(
+    @CurrentUser('id') userId: string,
+    @Param('id', new ParseUUIDPipe({ version: '4' })) snippetId: string,
+  ) {
+    return this.codeSnippetService.submitCodeSnippet(userId, snippetId);
   }
 
   @Roles(UserRole.JUNIOR_DEVELOPER)
@@ -47,9 +73,9 @@ export class CodeSnippetController {
   @Get('my-snippets')
   getMyCodeSnippets(
     @CurrentUser('id') userId: string,
-    @Query() query: GetUserCodeSnippetsQueryDto,
+    @Query() query: GetMyCodeSnippetsQueryDto,
   ) {
-    return this.codeSnippetService.getUserCodeSnippets(userId, query);
+    return this.codeSnippetService.getMyCodeSnippets(userId, query);
   }
 
   @Roles(UserRole.SENIOR_MENTOR)
@@ -58,7 +84,7 @@ export class CodeSnippetController {
     @CurrentUser('id') mentorId: string,
     @Query() query: GetMentorSnippetsQueryDto,
   ) {
-    return this.codeSnippetService.getMentorSnippets(mentorId, query);
+    return this.snippetReviewService.getMentorQueueSnippets(mentorId, query);
   }
 
   @Roles(UserRole.SENIOR_MENTOR)
@@ -67,7 +93,13 @@ export class CodeSnippetController {
     @CurrentUser('id') mentorId: string,
     @Query() query: GetClaimedSnippetsQueryDto,
   ) {
-    return this.codeSnippetService.getClaimedSnippets(mentorId, query);
+    return this.snippetReviewService.getClaimedCodeSnippets(mentorId, query);
+  }
+
+  @Roles(UserRole.SENIOR_MENTOR)
+  @Get('claimed/stats')
+  getClaimStats(@CurrentUser('id') mentorId: string) {
+    return this.snippetReviewService.getClaimStats(mentorId);
   }
 
   @Roles(UserRole.JUNIOR_DEVELOPER, UserRole.SENIOR_MENTOR)
@@ -86,7 +118,7 @@ export class CodeSnippetController {
     @CurrentUser('id') mentorId: string,
     @Param('id', new ParseUUIDPipe({ version: '4' })) snippetId: string,
   ) {
-    return this.codeSnippetService.claimSnippet(mentorId, snippetId);
+    return this.snippetReviewService.claimCodeSnippet(mentorId, snippetId);
   }
 
   @Roles(UserRole.SENIOR_MENTOR)
@@ -96,7 +128,7 @@ export class CodeSnippetController {
     @CurrentUser('id') mentorId: string,
     @Param('id', new ParseUUIDPipe({ version: '4' })) snippetId: string,
   ) {
-    return this.codeSnippetService.unclaimSnippet(mentorId, snippetId);
+    return this.snippetReviewService.unclaimCodeSnippet(mentorId, snippetId);
   }
 
   @Roles(UserRole.SENIOR_MENTOR)
@@ -106,7 +138,7 @@ export class CodeSnippetController {
     @Param('id', new ParseUUIDPipe({ version: '4' })) snippetId: string,
     @Body() dto: SubmitSnippetReviewDto,
   ) {
-    return this.codeSnippetService.submitSnippetReview(
+    return this.snippetReviewService.submitCodeSnippetReview(
       mentorId,
       snippetId,
       dto,

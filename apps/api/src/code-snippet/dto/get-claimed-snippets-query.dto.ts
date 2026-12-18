@@ -1,33 +1,14 @@
-import { Transform, Type } from 'class-transformer';
-import { IsIn, IsInt, IsOptional, Max, Min } from 'class-validator';
-import { SnippetStatus } from '@app/prisma';
+import { PaginationQueryDto, trimToUpperCase } from '@app/common';
+import { Transform } from 'class-transformer';
+import { IsIn, IsOptional } from 'class-validator';
+import {
+  MENTOR_CLAIMED_SNIPPET_STATUSES,
+  type MentorClaimedSnippetStatus,
+} from '../code-snippet.constants';
 
-const ALLOWED_STATUSES = [
-  SnippetStatus.COMPLETED,
-  SnippetStatus.UNDER_REVIEW,
-] as const;
-
-type AllowedStatus = (typeof ALLOWED_STATUSES)[number];
-
-export class GetClaimedSnippetsQueryDto {
+export class GetClaimedSnippetsQueryDto extends PaginationQueryDto {
   @IsOptional()
-  @Type(() => Number)
-  @IsInt()
-  @Min(1)
-  @Max(100_000)
-  page?: number;
-
-  @IsOptional()
-  @Type(() => Number)
-  @IsInt()
-  @Min(1)
-  @Max(100)
-  limit?: number;
-
-  @IsOptional()
-  @Transform(({ value }) =>
-    typeof value === 'string' ? value.trim().toUpperCase() : value,
-  )
-  @IsIn(ALLOWED_STATUSES)
-  status?: AllowedStatus;
+  @Transform(trimToUpperCase)
+  @IsIn(MENTOR_CLAIMED_SNIPPET_STATUSES)
+  status?: MentorClaimedSnippetStatus;
 }

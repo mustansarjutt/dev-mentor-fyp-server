@@ -1,3 +1,4 @@
+import { isProvided, trim } from '@app/common';
 import { Transform } from 'class-transformer';
 import {
   IsNotEmpty,
@@ -11,8 +12,6 @@ import {
   IsExpertise,
   IsGithubProfileUrl,
   IsYearsExperience,
-  isProvided,
-  trim,
 } from './mentor-profile.decorators';
 
 export class UpdateProfileDto {
