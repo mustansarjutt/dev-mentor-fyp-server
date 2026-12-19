@@ -26,6 +26,7 @@ import {
   snippetReviewInclude,
 } from './code-snippet.select';
 import {
+  countCodeLines,
   findSnippetStateOrThrow,
   formatSnippet,
   type SnippetWithTags,
@@ -141,6 +142,12 @@ export class SnippetReviewService {
         if (existing.status === SnippetStatus.PENDING_AI) {
           throw new ConflictException(
             'Code snippet is still awaiting AI review and cannot be claimed yet',
+          );
+        }
+
+        if (existing.status === SnippetStatus.REJECTED) {
+          throw new ConflictException(
+            'Code snippet was rejected by the AI review and cannot be claimed',
           );
         }
 
@@ -468,7 +475,7 @@ export class SnippetReviewService {
     code: string,
     inlineComments: InlineCommentRange[],
   ) {
-    const totalLines = code.replace(/\r?\n$/, '').split(/\r?\n/).length;
+    const totalLines = countCodeLines(code);
 
     for (const { startLine, endLine } of inlineComments) {
       if (endLine > totalLines) {

@@ -10,6 +10,8 @@
     "^@app/common(|/.*)$": "<rootDir>/../../../libs/common/src/$1",
     "^@app/prisma(|/.*)$": "<rootDir>/../../../libs/prisma/src/$1",
     "^@app/redis(|/.*)$": "<rootDir>/../../../libs/redis/src/$1",
-    "^@app/cloudinary(|/.*)$": "<rootDir>/../../../libs/cloudinary/src/$1"
+    "^@app/cloudinary(|/.*)$": "<rootDir>/../../../libs/cloudinary/src/$1",
+    "^@app/mailer(|/.*)$": "<rootDir>/../../../libs/mailer/src/$1",
+    "^@app/ai(|/.*)$": "<rootDir>/../../../libs/ai/src/$1"
   }
 }

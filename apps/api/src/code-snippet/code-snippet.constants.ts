@@ -7,6 +7,16 @@ export const AUTHOR_MUTABLE_SNIPPET_STATUSES: SnippetStatus[] = [
   SnippetStatus.REJECTED,
 ];
 
+export const SUBMITTABLE_SNIPPET_STATUSES: SnippetStatus[] = [
+  SnippetStatus.DRAFT,
+  SnippetStatus.REJECTED,
+];
+
+export const AI_REREVIEW_SNIPPET_STATUSES: SnippetStatus[] = [
+  SnippetStatus.PENDING_AI,
+  SnippetStatus.AWAITING_MENTOR,
+];
+
 export const MENTOR_CLAIMABLE_STATUS = SnippetStatus.AWAITING_MENTOR;
 
 export const MENTOR_CLAIMED_SNIPPET_STATUSES = [

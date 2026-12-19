@@ -26,6 +26,7 @@ libs/
   prisma/                 # PrismaModule/PrismaService + generated client (@app/prisma)
   redis/                  # RedisModule/RedisService (@app/redis)
   cloudinary/             # CloudinaryModule/CloudinaryService (@app/cloudinary)
+  ai/                     # Provider-agnostic LLM layer (@app/ai), Gemini adapter
 prisma/
   schema.prisma           # Database schema (client is generated into libs/prisma)
   migrations/
@@ -142,6 +143,38 @@ pages. Search accepts up to 40 characters.
 Missing tags return 404. A duplicate name or slug returns 409, including concurrent
 writes. Deleting a tag attached to any snippet returns 409 and preserves the tag
 and its links. Renaming a tag keeps existing snippet links through the tag ID.
+
+## AI review
+
+Posting a snippet (or submitting a draft) sets it to `PENDING_AI` and queues an AI
+review on a BullMQ queue in Redis. The request returns immediately; a worker in the
+same process calls the configured model and stores the result in `AiReview` and
+`AiReviewComment`.
+
+| Outcome | Snippet status | AI review |
+| --- | --- | --- |
+| Valid code | `AWAITING_MENTOR` (mentor queue) | `COMPLETED` with verdict, score, comments and up to 3 AI tags |
+| Not code, wrong language or malicious | `REJECTED` | `COMPLETED` with `rejectionReason` |
+| Provider keeps failing | `AWAITING_MENTOR` | `FAILED` (mentors can still review) |
+
+- Editing `code`, `language` or `description` while `PENDING_AI` or `AWAITING_MENTOR`
+  starts a new review. Title-only and tag-only edits do not. Each new review bumps
+  `CodeSnippet.revision`; results for an older revision are discarded.
+- A rejected snippet can be edited and resubmitted with `POST /code-snippet/:id/submit`.
+- `POST /code-snippet/:id/ai-review/retry` restarts a `FAILED` review before a mentor
+  claims the snippet.
+- `GET /code-snippet/:id/ai-review/events` is a Server-Sent Events stream for the
+  author (`new EventSource(url, { withCredentials: true })`). It sends `status`
+  events `{ snippetId, revision, aiStatus, snippetStatus }` plus a `ping` every 15 s,
+  and closes once the snippet leaves `PENDING_AI` (or after 3 minutes). Fetch
+  `GET /code-snippet/:id` afterwards for the full review.
+- Each user can request `AI_REVIEW_DAILY_LIMIT_PER_USER` reviews per day (429 after
+  that). The queue rate limit, retries with backoff and a 5-minute sweeper that
+  re-queues stuck reviews are configured through the `AI_REVIEW_*` variables.
+
+To switch providers, add an adapter in `libs/ai/src/providers`, register it in
+`ai.provider.ts`, and set `AI_PROVIDER` and `AI_MODEL`. The Gemini free tier may use
+submitted content to improve Google's products; use a paid tier for production.
 
 ## Configuration
 

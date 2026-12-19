@@ -58,7 +58,7 @@ export class TagsService {
     return { data: matched };
   }
 
-  private async getCatalog() {
+  async getCatalog(): Promise<TagItem[]> {
     if (this.redis) {
       try {
         const cached = await this.redis.get(TAGS_CACHE_KEY);

@@ -1,7 +1,8 @@
 import { PrismaModule } from '@app/prisma';
-import { RedisModule } from '@app/redis';
+import { RedisModule, redisConfig } from '@app/redis';
+import { BullModule } from '@nestjs/bullmq';
 import { Module } from '@nestjs/common';
-import { ConfigModule } from '@nestjs/config';
+import { ConfigModule, type ConfigType } from '@nestjs/config';
 import { AppController } from './app.controller';
 import { AppService } from './app.service';
 import { AuthModule } from './auth/auth.module';
@@ -19,6 +20,19 @@ import { ReadonlyModules } from './readonly-modules/readonly.module';
     }),
     PrismaModule,
     RedisModule,
+    BullModule.forRootAsync({
+      imports: [ConfigModule.forFeature(redisConfig)],
+      inject: [redisConfig.KEY],
+      useFactory: (config: ConfigType<typeof redisConfig>) => ({
+        connection: {
+          host: config.host,
+          port: config.port,
+          password: config.password,
+          maxRetriesPerRequest: null,
+        },
+        prefix: 'dev-mentor',
+      }),
+    }),
     AuthModule,
     UserModule,
     CodeSnippetModule,

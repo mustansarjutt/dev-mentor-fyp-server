@@ -67,6 +67,13 @@ enum CommentSeverity {
   ISSUE
 }
 
+enum AiReviewStatus {
+  QUEUED
+  PROCESSING
+  COMPLETED
+  FAILED
+}
+
 model User {
   id             String     @id @default(uuid())
   firstName      String
@@ -114,6 +121,7 @@ model CodeSnippet {
   code        String        @db.Text
   description String        @db.Text
   status      SnippetStatus @default(DRAFT)
+  revision    Int           @default(1)
 
   authorId String
   author   User   @relation("AuthoredSnippets", fields: [authorId], references: [id], onDelete: Cascade)
@@ -121,8 +129,9 @@ model CodeSnippet {
   assignedMentorId String?
   assignedMentor   User?   @relation("AssignedSnippets", fields: [assignedMentorId], references: [id], onDelete: SetNull)
 
-  tags   SnippetTag[]
-  review SnippetReview?
+  tags     SnippetTag[]
+  review   SnippetReview?
+  aiReview AiReview?
 
   submittedAt DateTime?
   claimedAt   DateTime?
@@ -196,6 +205,56 @@ model ReviewInlineComment {
   updatedAt DateTime @updatedAt
 
   @@index([reviewId, startLine, endLine])
+}
+
+model AiReview {
+  id        String      @id @default(uuid())
+  snippetId String      @unique
+  snippet   CodeSnippet @relation(fields: [snippetId], references: [id], onDelete: Cascade)
+
+  status    AiReviewStatus @default(QUEUED)
+  attempts  Int            @default(0)
+  lastError String?        @db.VarChar(500)
+
+  rejectionReason String?           @db.Text
+  verdict         ReviewVerdict?
+  score           Int?
+  summary         String?           @db.Text
+  strengths       String?           @db.Text
+  improvements    String?           @db.Text
+  refactoredCode  String?           @db.Text
+  inlineComments  AiReviewComment[]
+
+  provider      String? @db.VarChar(32)
+  model         String? @db.VarChar(100)
+  promptVersion Int?
+  inputTokens   Int?
+  outputTokens  Int?
+  latencyMs     Int?
+
+  startedAt   DateTime?
+  completedAt DateTime?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  @@index([status, updatedAt])
+}
+
+model AiReviewComment {
+  id String @id @default(uuid())
+
+  aiReviewId String
+  aiReview   AiReview @relation(fields: [aiReviewId], references: [id], onDelete: Cascade)
+
+  startLine     Int
+  endLine       Int
+  severity      CommentSeverity @default(SUGGESTION)
+  body          String          @db.Text
+  suggestedCode String?         @db.Text
+
+  createdAt DateTime @default(now())
+
+  @@index([aiReviewId, startLine])
 }
 
 // admin

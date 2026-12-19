@@ -15,6 +15,14 @@ export function formatSnippet<T extends SnippetWithTags>(snippet: T) {
   };
 }
 
+export function splitCodeLines(code: string) {
+  return code.replace(/\r?\n$/, '').split(/\r?\n/);
+}
+
+export function countCodeLines(code: string) {
+  return splitCodeLines(code).length;
+}
+
 export async function findSnippetStateOrThrow(
   client: Pick<Prisma.TransactionClient, 'codeSnippet'>,
   snippetId: string,

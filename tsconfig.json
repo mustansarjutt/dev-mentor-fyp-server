@@ -31,7 +31,9 @@
       "@app/cloudinary": ["libs/cloudinary/src"],
       "@app/cloudinary/*": ["libs/cloudinary/src/*"],
       "@app/mailer": ["libs/mailer/src"],
-      "@app/mailer/*": ["libs/mailer/src/*"]
+      "@app/mailer/*": ["libs/mailer/src/*"],
+      "@app/ai": ["libs/ai/src"],
+      "@app/ai/*": ["libs/ai/src/*"]
     }
   }
 }

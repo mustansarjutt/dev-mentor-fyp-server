@@ -61,6 +61,16 @@ export class CodeSnippetController {
   }
 
   @Roles(UserRole.JUNIOR_DEVELOPER)
+  @Post(':id/ai-review/retry')
+  @HttpCode(HttpStatus.OK)
+  retryAiReview(
+    @CurrentUser('id') userId: string,
+    @Param('id', new ParseUUIDPipe({ version: '4' })) snippetId: string,
+  ) {
+    return this.codeSnippetService.retryAiReview(userId, snippetId);
+  }
+
+  @Roles(UserRole.JUNIOR_DEVELOPER)
   @Delete(':id')
   deleteCodeSnippet(
     @CurrentUser('id') userId: string,

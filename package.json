@@ -34,6 +34,8 @@
     "prisma:studio": "prisma studio"
   },
   "dependencies": {
+    "@google/genai": "^3.12.0",
+    "@nestjs/bullmq": "^12.0.2",
     "@nestjs/common": "^11.0.1",
     "@nestjs/config": "^12.0.0",
     "@nestjs/core": "^11.0.1",
@@ -42,6 +44,7 @@
     "@prisma/adapter-pg": "^7.10.0",
     "@prisma/client": "^7.10.0",
     "bcrypt": "^6.0.0",
+    "bullmq": "^6.9.0",
     "class-transformer": "^0.5.1",
     "class-validator": "^0.15.1",
     "cloudinary": "^2.11.0",
@@ -50,7 +53,8 @@
     "nodemailer": "^10.0.10",
     "pg": "^8.23.0",
     "reflect-metadata": "^0.2.2",
-    "rxjs": "^7.8.1"
+    "rxjs": "^7.8.1",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@eslint/eslintrc": "^3.2.0",
@@ -113,7 +117,8 @@
       "^@app/prisma(|/.*)$": "<rootDir>/libs/prisma/src/$1",
       "^@app/redis(|/.*)$": "<rootDir>/libs/redis/src/$1",
       "^@app/cloudinary(|/.*)$": "<rootDir>/libs/cloudinary/src/$1",
-      "^@app/mailer(|/.*)$": "<rootDir>/libs/mailer/src/$1"
+      "^@app/mailer(|/.*)$": "<rootDir>/libs/mailer/src/$1",
+      "^@app/ai(|/.*)$": "<rootDir>/libs/ai/src/$1"
     }
   }
 }
