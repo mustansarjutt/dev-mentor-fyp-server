@@ -22,7 +22,8 @@ import {
 } from './admin.constants';
 import { adminSelect } from './admin.select';
 import type { AdminJwtPayload, AuthAdmin } from './admin.types';
-import { ChangePasswordDto, LoginDto } from './dto';
+import { ChangePasswordDto } from './dto/change-password.dto';
+import { LoginDto } from './dto/login.dto';
 
 const INVALID_CREDENTIALS_MESSAGE = 'Invalid email or password';
 

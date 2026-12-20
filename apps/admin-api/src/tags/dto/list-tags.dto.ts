@@ -1,29 +1,14 @@
-import { Transform, Type } from 'class-transformer';
-import {
-  IsInt,
-  IsOptional,
-  IsString,
-  Max,
-  MaxLength,
-  Min,
-} from 'class-validator';
+import { PaginationQueryDto, trimToUndefined } from '@app/common';
+import { Transform } from 'class-transformer';
+import { IsOptional, IsString, MaxLength } from 'class-validator';
+import { MAX_TAG_NAME_LENGTH } from './tag.decorators';
 
-export class ListTagsDto {
-  @Type(() => Number)
-  @IsInt()
-  @Min(1)
-  @Max(1_000_000)
-  page: number = 1;
-
-  @Type(() => Number)
-  @IsInt()
-  @Min(1)
-  @Max(100)
+export class ListTagsDto extends PaginationQueryDto {
   limit: number = 20;
 
   @IsOptional()
-  @Transform(({ value }) => value?.trim())
+  @Transform(trimToUndefined)
   @IsString()
-  @MaxLength(40)
+  @MaxLength(MAX_TAG_NAME_LENGTH)
   search?: string;
 }

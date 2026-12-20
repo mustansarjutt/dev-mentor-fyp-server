@@ -20,9 +20,11 @@ import { AdminCookieService } from './admin-cookie.service';
 import { AVATAR_FILE_TYPES, AVATAR_MAX_BYTES } from './admin.constants';
 import { AdminService } from './admin.service';
 import type { AuthAdmin, AuthenticatedAdminRequest } from './admin.types';
-import { CurrentAdmin, Public } from './decorators';
-import { ChangePasswordDto, LoginDto } from './dto';
-import { AdminSeedGuard } from './guards';
+import { CurrentAdmin } from './decorators/current-admin.decorator';
+import { Public } from './decorators/public.decorator';
+import { ChangePasswordDto } from './dto/change-password.dto';
+import { LoginDto } from './dto/login.dto';
+import { AdminSeedGuard } from './guards/admin-seed.guard';
 
 @Controller('admin')
 export class AdminController {

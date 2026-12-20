@@ -1,3 +1,5 @@
+import { trimToLowerCase } from '@app/common';
+import { Transform } from 'class-transformer';
 import {
   IsByteLength,
   IsEmail,
@@ -5,10 +7,9 @@ import {
   IsString,
   MaxLength,
 } from 'class-validator';
-import { NormalizeEmail } from './normalize-email.transform';
 
 export class LoginDto {
-  @NormalizeEmail()
+  @Transform(trimToLowerCase)
   @IsEmail()
   @MaxLength(254)
   email: string;

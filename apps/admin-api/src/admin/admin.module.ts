@@ -9,7 +9,8 @@ import { adminSeedConfig } from './configs/admin-seed.config';
 import { ADMIN_JWT_AUDIENCE, ADMIN_JWT_ISSUER } from './admin.constants';
 import { AdminController } from './admin.controller';
 import { AdminService } from './admin.service';
-import { AdminJwtAuthGuard, AdminSeedGuard } from './guards';
+import { AdminJwtAuthGuard } from './guards/admin-jwt-auth.guard';
+import { AdminSeedGuard } from './guards/admin-seed.guard';
 
 @Module({
   imports: [

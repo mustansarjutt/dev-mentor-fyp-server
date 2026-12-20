@@ -9,7 +9,9 @@ import {
   Post,
   Query,
 } from '@nestjs/common';
-import { CreateTagDto, ListTagsDto, UpdateTagDto } from './dto';
+import { CreateTagDto } from './dto/create-tag.dto';
+import { ListTagsDto } from './dto/list-tags.dto';
+import { UpdateTagDto } from './dto/update-tag.dto';
 import { TagsService } from './tags.service';
 
 @Controller('tag')

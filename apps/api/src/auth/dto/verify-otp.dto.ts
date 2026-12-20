@@ -1,10 +1,9 @@
-import { IsEmail, Matches } from 'class-validator';
+import { trimToLowerCase } from '@app/common';
 import { Transform } from 'class-transformer';
+import { IsEmail, Matches } from 'class-validator';
 
 export class VerifyOtpDto {
-  @Transform(({ value }) =>
-    typeof value === 'string' ? value.trim().toLowerCase() : value,
-  )
+  @Transform(trimToLowerCase)
   @IsEmail()
   email: string;
 

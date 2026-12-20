@@ -1,7 +1,7 @@
 import { Inject, Injectable } from '@nestjs/common';
 import type { ConfigType } from '@nestjs/config';
 import type { CookieOptions, Response } from 'express';
-import { adminConfig } from '../config';
+import { adminConfig } from '../config/admin.config';
 import { adminAuthConfig } from './configs/admin-auth.config';
 import { ADMIN_ACCESS_TOKEN_COOKIE } from './admin.constants';
 

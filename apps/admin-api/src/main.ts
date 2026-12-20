@@ -3,7 +3,7 @@ import type { ConfigType } from '@nestjs/config';
 import { NestFactory } from '@nestjs/core';
 import cookieParser from 'cookie-parser';
 import { AppModule } from './app.module';
-import { adminConfig } from './config';
+import { adminConfig } from './config/admin.config';
 
 async function bootstrap() {
   const app = await NestFactory.create(AppModule);

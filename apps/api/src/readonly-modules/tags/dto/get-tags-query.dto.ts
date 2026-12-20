@@ -1,3 +1,4 @@
+import { collapseWhitespaceToLowerCase } from '@app/common';
 import { Transform } from 'class-transformer';
 import {
   IsInt,
@@ -10,7 +11,7 @@ import {
 
 export class GetTagsQueryDto {
   @IsOptional()
-  @Transform(({ value }) => value?.trim()?.replace(/\s+/g, ' ')?.toLowerCase())
+  @Transform(collapseWhitespaceToLowerCase)
   @IsString()
   @MaxLength(40)
   search?: string;

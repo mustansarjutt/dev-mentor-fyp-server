@@ -4,11 +4,35 @@ export const trim = ({ value }: { value: unknown }) =>
 export const trimToUpperCase = ({ value }: { value: unknown }) =>
   typeof value === 'string' ? value.trim().toUpperCase() : value;
 
+export const trimToLowerCase = ({ value }: { value: unknown }) =>
+  typeof value === 'string' ? value.trim().toLowerCase() : value;
+
+export const collapseWhitespaceToLowerCase = ({ value }: { value: unknown }) =>
+  typeof value === 'string'
+    ? value.trim().replace(/\s+/g, ' ').toLowerCase()
+    : value;
+
 export const trimToUndefined = ({ value }: { value: unknown }) =>
   typeof value === 'string' ? value.trim() || undefined : value;
 
 export const blankToUndefined = ({ value }: { value: unknown }) =>
   typeof value === 'string' && !value.trim() ? undefined : value;
+
+const trimEach = (values: unknown[]) =>
+  values.map((v) => (typeof v === 'string' ? v.trim() : v));
+
+export const toTrimmedArray = ({ value }: { value: unknown }) => {
+  if (typeof value === 'string') {
+    try {
+      const parsed: unknown = JSON.parse(value);
+      return Array.isArray(parsed) ? trimEach(parsed) : parsed;
+    } catch {
+      return value;
+    }
+  }
+
+  return Array.isArray(value) ? trimEach(value) : value;
+};
 
 export const toBoolean = ({
   obj,

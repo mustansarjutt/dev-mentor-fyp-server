@@ -1,4 +1,4 @@
-import { trim } from '@app/common';
+import { toTrimmedArray, trim } from '@app/common';
 import { applyDecorators } from '@nestjs/common';
 import { Transform } from 'class-transformer';
 import {
@@ -28,6 +28,7 @@ export function IsYearsExperience() {
 
 export function IsExpertise() {
   return applyDecorators(
+    Transform(toTrimmedArray),
     IsArray(),
     ArrayMaxSize(20),
     IsString({ each: true }),

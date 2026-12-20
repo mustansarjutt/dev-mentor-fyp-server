@@ -1,4 +1,4 @@
-import { trim, trimToUpperCase } from '@app/common';
+import { toTrimmedArray, trim, trimToUpperCase } from '@app/common';
 import { Language } from '@app/prisma';
 import { applyDecorators } from '@nestjs/common';
 import { Transform } from 'class-transformer';
@@ -19,22 +19,6 @@ import {
   MAX_SNIPPET_TAGS,
   MAX_SNIPPET_TITLE_LENGTH,
 } from '../code-snippet.constants';
-
-const trimEach = (values: unknown[]) =>
-  values.map((v) => (typeof v === 'string' ? v.trim() : v));
-
-const toTrimmedArray = ({ value }: { value: unknown }) => {
-  if (typeof value === 'string') {
-    try {
-      const parsed: unknown = JSON.parse(value);
-      return Array.isArray(parsed) ? trimEach(parsed) : parsed;
-    } catch {
-      return value;
-    }
-  }
-
-  return Array.isArray(value) ? trimEach(value) : value;
-};
 
 export function IsSnippetTitle() {
   return applyDecorators(

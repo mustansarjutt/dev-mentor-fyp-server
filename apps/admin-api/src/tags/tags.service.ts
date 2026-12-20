@@ -1,3 +1,4 @@
+import { paginationArgs, paginationMeta } from '@app/common';
 import { Prisma, PrismaService } from '@app/prisma';
 import {
   ConflictException,
@@ -5,7 +6,9 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { CreateTagDto, ListTagsDto, UpdateTagDto } from './dto';
+import { CreateTagDto } from './dto/create-tag.dto';
+import { ListTagsDto } from './dto/list-tags.dto';
+import { UpdateTagDto } from './dto/update-tag.dto';
 
 @Injectable()
 export class TagsService {
@@ -29,8 +32,8 @@ export class TagsService {
     }
   }
 
-  async getTags({ page, limit, search }: ListTagsDto) {
-    const skip = (page - 1) * limit;
+  async getTags(query: ListTagsDto) {
+    const { search } = query;
     const where: Prisma.TagWhereInput = {};
 
     if (search) {
@@ -43,23 +46,15 @@ export class TagsService {
     const [tags, count] = await this.prisma.$transaction([
       this.prisma.tag.findMany({
         where,
-        skip,
-        take: limit,
-        orderBy: {
-          createdAt: 'desc',
-        },
+        ...paginationArgs(query),
+        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
       }),
       this.prisma.tag.count({ where }),
     ]);
 
     return {
       data: tags,
-      meta: {
-        page,
-        limit,
-        total: count,
-        totalPages: Math.ceil(count / limit),
-      },
+      meta: paginationMeta(count, query),
     };
   }
 

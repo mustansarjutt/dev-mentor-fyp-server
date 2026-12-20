@@ -1,5 +1,5 @@
+import { IsPassword } from '@app/common';
 import { IsByteLength, IsNotEmpty, IsString } from 'class-validator';
-import { IsPassword } from './is-password.decorator';
 
 export class ChangePasswordDto {
   @IsString()

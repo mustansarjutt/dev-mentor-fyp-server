@@ -1,4 +1,4 @@
-import { validateEnv } from '@app/common';
+import { IsPassword, trim, trimToLowerCase, validateEnv } from '@app/common';
 import { registerAs } from '@nestjs/config';
 import { Transform } from 'class-transformer';
 import {
@@ -8,11 +8,6 @@ import {
   MaxLength,
   MinLength,
 } from 'class-validator';
-import { IsPassword } from '../dto/is-password.decorator';
-import { NormalizeEmail } from '../dto/normalize-email.transform';
-
-const trim = ({ value }: { value: unknown }) =>
-  typeof value === 'string' ? value.trim() : value;
 
 class AdminSeedEnv {
   @IsString()
@@ -31,7 +26,7 @@ class AdminSeedEnv {
   @MaxLength(50)
   ADMIN_SEED_LAST_NAME: string;
 
-  @NormalizeEmail()
+  @Transform(trimToLowerCase)
   @IsEmail()
   @MaxLength(254)
   ADMIN_SEED_EMAIL: string;
