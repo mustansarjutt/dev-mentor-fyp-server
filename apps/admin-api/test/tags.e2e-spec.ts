@@ -11,7 +11,7 @@ import { AppModule } from '../src/app.module';
 import { ADMIN_ACCESS_TOKEN_COOKIE } from '../src/admin/admin.constants';
 import { adminAuthConfig } from '../src/admin/configs/admin-auth.config';
 import { adminSeedConfig } from '../src/admin/configs/admin-seed.config';
-import { adminConfig } from '../src/config';
+import { adminConfig } from '../src/config/admin.config';
 
 describe('Tag routes (e2e)', () => {
   let app: INestApplication<App>;
@@ -33,6 +33,8 @@ describe('Tag routes (e2e)', () => {
       update: jest.fn(),
       delete: jest.fn(),
     },
+    snippetTag: { count: jest.fn() },
+    articleTag: { count: jest.fn() },
     $transaction: jest.fn(),
   };
   const redis = { exists: jest.fn() };
@@ -109,6 +111,8 @@ describe('Tag routes (e2e)', () => {
     prisma.tag.count.mockResolvedValue(1);
     prisma.tag.update.mockResolvedValue(tag);
     prisma.tag.delete.mockResolvedValue(tag);
+    prisma.snippetTag.count.mockResolvedValue(0);
+    prisma.articleTag.count.mockResolvedValue(0);
     prisma.$transaction.mockImplementation((queries: Promise<unknown>[]) =>
       Promise.all(queries),
     );
@@ -156,7 +160,10 @@ describe('Tag routes (e2e)', () => {
 
       expect(response.body).toMatchObject({
         message: `Tag ${method === 'post' ? 'created' : 'updated'} successfully`,
-        tag: { ...tag, createdAt: tag.createdAt.toISOString() },
+        [method === 'post' ? 'data' : 'tag']: {
+          ...tag,
+          createdAt: tag.createdAt.toISOString(),
+        },
       });
       const query = method === 'post' ? prisma.tag.create : prisma.tag.update;
       expect(query).toHaveBeenCalledWith({
@@ -211,12 +218,12 @@ describe('Tag routes (e2e)', () => {
       .set('Cookie', cookie)
       .expect(200);
     expect(response.body).toEqual({
-      tags: [{ ...tag, createdAt: tag.createdAt.toISOString() }],
-      pagination: { page: 1, limit: 20, total: 1, totalPages: 1 },
+      data: [{ ...tag, createdAt: tag.createdAt.toISOString() }],
+      meta: { page: 1, limit: 20, total: 1, totalPages: 1 },
     });
     expect(prisma.tag.findMany).toHaveBeenCalledWith({
       where: {},
-      orderBy: [{ name: 'asc' }, { id: 'asc' }],
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
       skip: 0,
       take: 20,
     });
@@ -240,7 +247,7 @@ describe('Tag routes (e2e)', () => {
     );
     expect(prisma.tag.count).toHaveBeenCalledWith({ where });
     expect(response.body).toMatchObject({
-      pagination: { page: 2, limit: 2, total: 5, totalPages: 3 },
+      meta: { page: 2, limit: 2, total: 5, totalPages: 3 },
     });
   });
 
@@ -253,8 +260,8 @@ describe('Tag routes (e2e)', () => {
       .set('Cookie', cookie)
       .expect(200);
     expect(response.body).toEqual({
-      tags: [],
-      pagination: { page: 1, limit: 20, total: 0, totalPages: 0 },
+      data: [],
+      meta: { page: 1, limit: 20, total: 0, totalPages: 0 },
     });
     expect(prisma.tag.count).toHaveBeenCalledWith({ where: {} });
   });
@@ -290,7 +297,7 @@ describe('Tag routes (e2e)', () => {
       .set('Cookie', cookie)
       .expect(200);
     expect(response.body).toEqual({
-      tag: { ...tag, createdAt: tag.createdAt.toISOString() },
+      data: { ...tag, createdAt: tag.createdAt.toISOString() },
     });
     expect(prisma.tag.findUnique).toHaveBeenCalledWith({ where: { id } });
   });
@@ -349,6 +356,25 @@ describe('Tag routes (e2e)', () => {
     expect(prisma.tag.delete).toHaveBeenCalledWith({ where: { id } });
   });
 
+  it.each(['snippetTag', 'articleTag'] as const)(
+    'returns 409 without deleting when the tag is used by a %s',
+    async (relation) => {
+      prisma[relation].count.mockResolvedValue(2);
+      const response = await request(app.getHttpServer())
+        .delete(`/tag/${id}`)
+        .set('Cookie', cookie)
+        .expect(409);
+      expect(response.body).toMatchObject({
+        message:
+          'Tag cannot be deleted as it is in use by snippets or articles',
+      });
+      expect(prisma[relation].count).toHaveBeenCalledWith({
+        where: { tagId: id },
+      });
+      expect(prisma.tag.delete).not.toHaveBeenCalled();
+    },
+  );
+
   it('returns 409 when the database prevents deleting an in-use tag', async () => {
     prisma.tag.delete.mockRejectedValue(databaseError('P2003'));
     const response = await request(app.getHttpServer())
@@ -356,7 +382,7 @@ describe('Tag routes (e2e)', () => {
       .set('Cookie', cookie)
       .expect(409);
     expect(response.body).toMatchObject({
-      message: 'Cannot delete a tag that is used by snippets',
+      message: 'Tag cannot be deleted as it is in use by snippets or articles',
     });
   });
 

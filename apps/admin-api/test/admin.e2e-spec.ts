@@ -17,7 +17,7 @@ import {
   AVATAR_MAX_BYTES,
 } from '../src/admin/admin.constants';
 import type { AdminJwtPayload } from '../src/admin/admin.types';
-import { adminConfig } from '../src/config';
+import { adminConfig } from '../src/config/admin.config';
 
 type Query = {
   where?: { id?: string; email?: string };

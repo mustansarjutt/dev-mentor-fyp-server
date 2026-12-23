@@ -15,6 +15,9 @@ export const collapseWhitespaceToLowerCase = ({ value }: { value: unknown }) =>
 export const trimToUndefined = ({ value }: { value: unknown }) =>
   typeof value === 'string' ? value.trim() || undefined : value;
 
+export const trimToNull = ({ value }: { value: unknown }) =>
+  typeof value === 'string' ? value.trim() || null : value;
+
 export const blankToUndefined = ({ value }: { value: unknown }) =>
   typeof value === 'string' && !value.trim() ? undefined : value;
 

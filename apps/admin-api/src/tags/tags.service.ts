@@ -2,13 +2,15 @@ import { paginationArgs, paginationMeta } from '@app/common';
 import { Prisma, PrismaService } from '@app/prisma';
 import {
   ConflictException,
-  ForbiddenException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
 import { CreateTagDto } from './dto/create-tag.dto';
 import { ListTagsDto } from './dto/list-tags.dto';
 import { UpdateTagDto } from './dto/update-tag.dto';
+
+const TAG_IN_USE_MESSAGE =
+  'Tag cannot be deleted as it is in use by snippets or articles';
 
 @Injectable()
 export class TagsService {
@@ -82,16 +84,13 @@ export class TagsService {
 
   async deleteTag(id: string) {
     try {
-      const snippetsWithTag = await this.prisma.snippetTag.findMany({
-        where: {
-          tagId: id,
-        },
-      });
+      const [snippetUses, articleUses] = await Promise.all([
+        this.prisma.snippetTag.count({ where: { tagId: id } }),
+        this.prisma.articleTag.count({ where: { tagId: id } }),
+      ]);
 
-      if (snippetsWithTag.length > 0) {
-        throw new ForbiddenException(
-          'Tag cannot be delete as it is in used by snippets',
-        );
+      if (snippetUses > 0 || articleUses > 0) {
+        throw new ConflictException(TAG_IN_USE_MESSAGE);
       }
 
       await this.prisma.tag.delete({ where: { id } });
@@ -113,9 +112,7 @@ export class TagsService {
         throw new NotFoundException('Tag not found');
       }
       if (error.code === 'P2003') {
-        throw new ConflictException(
-          'Cannot delete a tag that is used by snippets',
-        );
+        throw new ConflictException(TAG_IN_USE_MESSAGE);
       }
     }
 

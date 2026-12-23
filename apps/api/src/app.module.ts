@@ -10,6 +10,7 @@ import { appConfig } from './config';
 import { UserModule } from './user/user.module';
 import { CodeSnippetModule } from './code-snippet/code-snippet.module';
 import { ReadonlyModules } from './readonly-modules/readonly.module';
+import { ArticleFeedbackModule } from './article-feedback/article-feedback.module';
 
 @Module({
   imports: [
@@ -37,6 +38,7 @@ import { ReadonlyModules } from './readonly-modules/readonly.module';
     UserModule,
     CodeSnippetModule,
     ReadonlyModules,
+    ArticleFeedbackModule,
   ],
   controllers: [AppController],
   providers: [AppService],
