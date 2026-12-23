@@ -18,7 +18,6 @@ export const PASSWORD_RESET_PATH = '/reset-password';
 
 export const ACCESS_TOKEN_COOKIE = 'access_token';
 
-
 export const authUserSelect = {
   id: true,
   firstName: true,
